@@ -2,8 +2,13 @@ local context = PRCore.context
 local settings = {}
 function settings.getKey()
     local stored = context == 'client' and GetResourceKvpString('pr_bridge:locale')
-    return stored or (context == 'client' and GetResourceKvpString('ox_compat:locale'))
-        or GetConvar('ox:locale', GetConvar('pr_bridge:locale', 'en'):sub(1, 2))
+    if stored and stored ~= '' then return stored end
+
+    local configured = GetConvar('pr_bridge:locale', '')
+    if configured ~= '' then return configured end
+
+    local legacy = context == 'client' and GetResourceKvpString('ox_compat:locale')
+    return legacy or GetConvar('ox:locale', 'en')
 end
 function settings.setKey(key)
     assert(type(key) == 'string' and key:match('^[%w_-]+$'), 'Invalid locale key')

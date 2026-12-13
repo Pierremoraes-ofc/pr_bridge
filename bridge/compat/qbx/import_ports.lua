@@ -30,7 +30,7 @@ return function(p)
    SetEntityBucket=function(...)return core:SetEntityBucket(...)end,EnablePersistence=function(...)return core:EnablePersistence(...)end,
    GetPlayerData=function(...)return core:GetPlayerData(...)end},
   events={listen=e.AddEventHandler,remove=e.RemoveEventHandler,markNetwork=e.RegisterNetEvent},random=e.math.random,strsplit=e.string.strsplit,
-  discordLink=e.GetConvar('qbx:discordlink',''),compile=e.load,
+  discordLink=e.GetConvar('forge:discordLink', e.GetConvar('qbx:discordlink','')),compile=e.load,
   moduleEnvironment=function(requirePrivate)return setmetatable({require=requirePrivate},{__index=e})end})
  assert(api.Install());pr.forgeConsumerImportPorts=api
  return api

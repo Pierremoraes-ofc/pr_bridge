@@ -53,10 +53,10 @@ function api.getLocales()
     return dict
 end
 
-local function loadLocale(key)
+local function loadLocale(key, optional)
     local data = LoadResourceFile(cache.resource, ('%s/%s.json'):format(path, key))
 
-    if not data then
+    if not data and not optional then
         warn(("could not load '%s/%s.json'"):format(path, key))
     end
 
@@ -71,8 +71,13 @@ function api.locale(key)
     local lang = key or api.getLocaleKey()
     local locales = loadLocale('en')
 
+    lang = lang:lower():gsub('_', '-')
+    local language = lang:match('^([%a]+)%-')
+    if language and language ~= 'en' then
+        table.merge(locales, loadLocale(language, true))
+    end
     if lang ~= 'en' then
-        table.merge(locales, loadLocale(lang))
+        table.merge(locales, loadLocale(lang, language ~= nil))
     end
 
     table.wipe(dict)
