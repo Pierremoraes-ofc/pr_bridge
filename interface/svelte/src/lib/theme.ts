@@ -1,6 +1,7 @@
 import { alphaColor } from './forgebox'
 
 export type VisualConfig = {
+  components?: Record<string, Record<string, string | number>>
   branding?: { logoUrl?: string }
   palette?: Record<string, string | number>
   layout?: Record<string, string>
@@ -52,13 +53,12 @@ const defaults: VisualConfig = {
   },
 }
 
-export function applyVisualConfig(input?: VisualConfig) {
+export function applyVisualConfig(input?: VisualConfig, root = document.documentElement) {
   const palette = { ...defaults.palette, ...(input?.palette || {}) } as Record<string, string | number>
   const layout = { ...defaults.layout, ...(input?.layout || {}) } as Record<string, string>
   const target = { ...defaults.target, ...(input?.target || {}) } as Record<string, string | number>
   const interact = { ...defaults.interact, ...(input?.interact || {}) } as Record<string, string | number | boolean>
   const bubble = { ...defaults.bubble, ...(input?.bubble || {}) } as Record<string, string | number>
-  const root = document.documentElement
   const primary = String(palette.primary)
   const opacity = Math.max(0.15, Math.min(1, Number(palette.surfaceOpacity) || 0.82))
 
@@ -176,4 +176,30 @@ export function applyVisualConfig(input?: VisualConfig) {
   root.dataset.progressPosition = layout.progressBar
   root.dataset.skillcheckPosition = layout.skillCheck
   root.dataset.textuiPosition = layout.showTextUI
+}
+
+// Scope overrides to the component. Disabled overrides follow the global palette.
+export function componentTheme(palette: VisualConfig['palette'] = {}, overrides: Record<string, string | number> = {}) {
+  const value = { ...defaults.palette, ...palette, ...overrides }
+  const primary = String(value.primary)
+  const opacity = Number(value.surfaceOpacity)
+  const rules = [
+    '--fb-orange:' + primary, '--fb-orange-hover:' + (overrides.primaryHover || overrides.primary || value.primaryHover),
+    '--fb-orange-glow:' + alphaColor(primary, .45), '--fb-orange-glow-light:' + alphaColor(primary, .15),
+    '--fb-orange-subtle:' + alphaColor(primary, .12), '--fb-orange-border:' + alphaColor(primary, .32),
+    '--fb-orange-strong:' + alphaColor(primary, .72), '--fb-text:' + value.text,
+    '--fb-text-grey:' + value.textMuted, '--fb-border:' + value.border, '--fb-border-hover:' + value.border,
+    '--fb-nui-surface:' + alphaColor(String(value.surface), opacity),
+    '--fb-nui-field:' + alphaColor(String(value.surface), Math.min(1, opacity + .08)),
+    '--fb-info:' + (overrides.primary || value.info), '--fb-success:' + value.success,
+    '--fb-error:' + value.error, '--fb-warning:' + value.warning,
+  ]
+  if (overrides.fieldColor) rules.push('--pr-input-field:' + alphaColor(String(overrides.fieldColor), Math.min(1, opacity + .08)))
+  if (overrides.keyBackground) rules.push('--pr-textui-key-bg:' + overrides.keyBackground)
+  if (overrides.keyText) rules.push('--pr-textui-key-text:' + overrides.keyText)
+  if (overrides.iconColor) rules.push('--pr-textui-icon:' + overrides.iconColor)
+  if (overrides.needleColor) rules.push('--pr-skill-needle:' + overrides.needleColor)
+  if (overrides.surface || overrides.surfaceOpacity) rules.push('--pr-skill-surface:' + alphaColor(String(value.surface), opacity))
+  if (overrides.border) rules.push('--pr-skill-track:' + overrides.border, '--pr-metadata-border:' + overrides.border)
+  return rules.join(';')
 }

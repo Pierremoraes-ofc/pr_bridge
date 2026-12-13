@@ -34,6 +34,22 @@ return function(ports)
  for key,name in pairs({registerPlugin='RegisterPlugin',unregisterPlugin='UnregisterPlugin'})do api.Management[key]=guard(function(...)
   local p=assert(external['forge-management']);return assert(p[name])(p,...)
  end)end
+ api.Management.getBossPermissions=guard(function(source)
+  if n.GetResourceState('forge-boss')~='started'then return end
+  local ok,sections,full=pcall(function()return external['forge-boss']:GetCharacterManagementPermissions(source)end)
+  if ok and type(sections)=='table'then return sections,full==true end
+ end)
+ api.Management.recordBossAction=guard(function(...)
+  if n.GetResourceState('forge-boss')~='started'then return false end
+  local ok,recorded=pcall(function(...)return external['forge-boss']:RecordCharacterManagementAction(...)end,...)
+  return ok and recorded==true
+ end)
+ api.Management.isAdministrativeVipPrincipal=guard(function(principal)
+  for _,permission in ipairs({'forge-core.admin','forge-boss.master','forge-management.master','group.admin','admin','god','command'})do
+   if api.Ace.isPrincipalAceAllowed(principal,permission)then return true end
+  end
+  return false
+ end)
  api.Webhook={request=guard(assert(ports.httpRequest))}
  api.Consumption={useLockpick=guard(function(src,advanced)
   n.TriggerClientEvent('lockpicks:UseLockpick',src,advanced);return n.TriggerEvent('lockpicks:UseLockpick',src,advanced)

@@ -4,7 +4,9 @@
   import BootstrapIcon from '../components/BootstrapIcon.svelte'
   import { iconName } from '../lib/forgebox'
 
+  import RadialLayouts from './RadialLayouts.svelte'
   export let data: any
+  export let visual: any = {}
 
   let selected = 0
 
@@ -36,7 +38,7 @@
 
   onMount(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' || event.key === 'F1') close()
+      if ((!visual.model || visual.model === 'classic') && (event.key === 'Escape' || event.key === 'F1')) close()
     }
 
     window.addEventListener('keydown', onKey)
@@ -44,7 +46,11 @@
   })
 </script>
 
-<section class="radial" aria-label="Menu rápido">
+{#if visual.model && visual.model !== 'classic'}
+  <RadialLayouts {data} {visual} choose={select} {back} {close} />
+{:else}
+<section class="radial" class:static={visual.effects === false} data-position={visual.position || 'center'}
+  style="--legacy-scale:{(visual.size || 500) / 500}" aria-label="Menu rápido">
   <div class="radial__shade" aria-hidden="true"></div>
 
   <svg class="radial__arc" viewBox="0 0 520 920" preserveAspectRatio="none" aria-hidden="true">
@@ -54,7 +60,7 @@
   </svg>
 
   <div class="radial__actions">
-    {#if data?.menuId}
+    {#if data?.depth > 0}
       <button class="radial__action" type="button" aria-label="Voltar" title="Voltar" on:click={back}>
         <BootstrapIcon name="arrow-left" />
       </button>
@@ -73,19 +79,25 @@
         class="radial__item"
         style={`--curve-x:${position.x}px; --curve-y:${position.y}%`}
         type="button"
+        aria-label={item.label}
         on:mouseenter={() => selected = index}
         on:click={() => select(index)}
       >
         <span class="radial__node"></span>
         <span class="radial__icon"><BootstrapIcon name={iconName(item.icon || 'circle')} /></span>
-        <span class="radial__label">{item.label}</span>
+        {#if visual.labels !== false}<span class="radial__label">{item.label}</span>{/if}
       </button>
     {/each}
   </div>
 </section>
+{/if}
 
 <style>
   .radial { position: fixed; inset: 0; pointer-events: none; color: var(--fb-text); font-family: var(--fb-font-body); }
+  .radial { transform: scale(var(--legacy-scale,1)); }
+  .radial[data-position="left"]{translate:-22vw 0}.radial[data-position="right"]{translate:16vw 0}
+  .radial[data-position="top"]{translate:0 -18vh}.radial[data-position="bottom"]{translate:0 18vh}
+  .radial.static .radial__item,.radial.static .radial__icon,.radial.static .radial__label{transition:none}
   .radial__arc, .radial__rail, .radial__shade { position: absolute; left: 47%; top: 31%; width: 14%; height: 43%; }
   .radial__arc { overflow: visible; }
   .radial__arc path { fill: none; stroke: rgba(255,255,255,.62); stroke-width: 2; }

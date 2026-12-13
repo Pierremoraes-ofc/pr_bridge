@@ -50,6 +50,7 @@ local function getAddKeybind()
 end
 
 local function sendGizmoNui(action, data)
+    if PRGizmoSendNui then return PRGizmoSendNui(action, data) end
     SendNUIMessage({ action = action, data = data })
 end
 
@@ -615,6 +616,128 @@ local function cloneVector3(value)
     return vector3(value.x or 0.0, value.y or 0.0, value.z or 0.0)
 end
 
+-- Native rotation order 2 uses Z, X, then Y.
+local function attachmentQuat(rotation)
+    local qx = axisAngleToQuat(vector3(1, 0, 0), math.rad(rotation.x))
+    local qy = axisAngleToQuat(vector3(0, 1, 0), math.rad(rotation.y))
+    local qz = axisAngleToQuat(vector3(0, 0, 1), math.rad(rotation.z))
+    return quatMul2(quatMul2(qz, qx), qy)
+end
+
+local function attachmentEuler(q)
+    q = quatNormalize(q)
+    local x, y, z, w = q.x, q.y, q.z, q.w
+    local sinPitch = math.max(-1.0, math.min(1.0, 2.0 * (w * x + y * z)))
+    local pitch = math.asin(sinPitch)
+    local roll, yaw
+    if math.abs(sinPitch) < 1.0 - 1e-8 then
+        roll = math.atan(2.0 * (w * y - x * z), 1.0 - 2.0 * (x * x + y * y))
+        yaw = math.atan(2.0 * (w * z - x * y), 1.0 - 2.0 * (x * x + z * z))
+    else
+        roll = 0.0
+        yaw = math.atan(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z))
+    end
+    return vector3(math.deg(pitch), math.deg(roll), math.deg(yaw))
+end
+
+local function rotateOffset(q, offset)
+    local axis = vector3(q.x, q.y, q.z)
+    local twiceCross = vec3Cross(axis, offset) * 2.0
+    return offset + twiceCross * q.w + vec3Cross(axis, twiceCross)
+end
+
+local function relativeDirection(reference, direction)
+    local right, forward, up = getEntityBasis(reference)
+    return vector3(vec3Dot(direction, right), vec3Dot(direction, forward), vec3Dot(direction, up))
+end
+
+local function attachmentExists(attachment)
+    return attachment and DoesEntityExist(attachment.parent) and DoesEntityExist(attachment.reference)
+end
+
+local function createAttachment(entity, options)
+    local spec = options.attachment or {}
+    if type(spec) ~= "table" then return nil end
+    local parent = spec.parent or GetEntityAttachedTo(entity)
+    if not parent or parent == 0 or parent == entity or not DoesEntityExist(parent) then return nil end
+
+    local boneIndex = spec.boneIndex or 0
+    local reference = spec.reference or parent
+    -- Arbitrary bones need a reference entity in their frame. A root attachment
+    -- can use the parent itself.
+    if (boneIndex ~= 0 and not spec.reference) or reference == entity or not DoesEntityExist(reference) then
+        return nil
+    end
+
+    local rotation = spec.rotation
+    if not rotation then
+        local q = getEntityQuat(reference)
+        local inverse = {x = -q.x, y = -q.y, z = -q.z, w = q.w}
+        rotation = attachmentEuler(quatMul2(inverse, getEntityQuat(entity)))
+    end
+
+    local position = cloneVector3(spec.position or worldToLocal(reference, GetEntityCoords(entity)))
+    rotation = cloneVector3(rotation)
+    return {
+        parent = parent,
+        reference = reference,
+        boneIndex = boneIndex,
+        position = position,
+        rotation = rotation,
+        originalPosition = position,
+        originalRotation = rotation,
+        validate = spec.validate,
+        softPinning = spec.softPinning == true,
+        collision = spec.collision == true,
+    }
+end
+
+local function applyAttachmentTransform(position, rotation, restoring)
+    local attachment = Gizmo.attachment
+    local entity = Gizmo.entity
+    if not attachmentExists(attachment) or not entity or not DoesEntityExist(entity) then return false end
+    if not restoring then
+        if attachment.validate and not attachment.validate(position, rotation) then return false end
+        if Gizmo.updateCallback and not Gizmo.updateCallback(localToWorld(attachment.reference, position), GetEntityCoords(entity)) then
+            return false
+        end
+    end
+
+    AttachEntityToEntity(entity, attachment.parent, attachment.boneIndex,
+        position.x, position.y, position.z, rotation.x, rotation.y, rotation.z,
+        true, attachment.softPinning, attachment.collision, true, 2, true)
+    attachment.position, attachment.rotation = position, rotation
+    return true
+end
+
+function Gizmo.getAttachmentTransform()
+    local attachment = Gizmo.attachment
+    if not attachmentExists(attachment) then return nil end
+    return { position = cloneVector3(attachment.position), rotation = cloneVector3(attachment.rotation) }
+end
+
+function Gizmo.setAttachmentTransform(position, rotation)
+    if not position or not rotation then return false end
+    return applyAttachmentTransform(cloneVector3(position), cloneVector3(rotation))
+end
+
+local function moveAttachment(delta)
+    local attachment = Gizmo.attachment
+    if not attachmentExists(attachment) then return false end
+    local position = attachment.position + relativeDirection(attachment.reference, delta)
+    return applyAttachmentTransform(position, attachment.rotation)
+end
+
+-- Compare two pointer rays against the same live plane. Motion of the attachment
+-- or orbital camera between frames is excluded from the pointer delta.
+local function attachedPointerHits(mx, my, point, normal)
+    local previous = Gizmo.lastMousePos
+    if mx == previous.x and my == previous.y then return nil end
+    local oldOrigin, oldDirection = screenToWorldRay(previous.x, previous.y)
+    local newOrigin, newDirection = screenToWorldRay(mx, my)
+    return rayPlaneIntersect(oldOrigin, oldDirection, point, normal), rayPlaneIntersect(newOrigin, newDirection, point, normal)
+end
+
 local function callSessionHandler(label, handler, ...)
     if type(handler) ~= "function" then return end
     local ok, err = pcall(handler, ...)
@@ -633,7 +756,7 @@ end
 
 function Gizmo.buildResult(confirmed, reason)
     local entity = Gizmo.entity
-    local exists = entity and DoesEntityExist(entity)
+    local exists = entity and DoesEntityExist(entity) and (not Gizmo.attachment or attachmentExists(Gizmo.attachment))
     local coords = exists and GetEntityCoords(entity) or nil
     local rotation = exists and GetEntityRotation(entity, 2) or nil
 
@@ -651,6 +774,7 @@ function Gizmo.buildResult(confirmed, reason)
         space = Gizmo.space,
         precision = Gizmo.isPrecisionMode(),
         precisionSpeed = Gizmo.getPrecisionSpeed(),
+        attachment = Gizmo.getAttachmentTransform(),
     }
 end
 
@@ -714,10 +838,19 @@ function Gizmo.finish(confirmed, reason)
     local session = Gizmo.session
     local entity = Gizmo.entity
 
+    local attachment = Gizmo.attachment
+    if attachment and (not attachmentExists(attachment) or not DoesEntityExist(entity)) then
+        confirmed, reason = false, "attachment_lost"
+    end
+
     if confirmed ~= true and Gizmo.restoreOnCancel and Gizmo.originalTransform and entity and DoesEntityExist(entity) then
-        local original = Gizmo.originalTransform
-        SetEntityCoordsNoOffset(entity, original.coords.x, original.coords.y, original.coords.z, false, false, false)
-        SetEntityRotation(entity, original.rotation.x, original.rotation.y, original.rotation.z, 2, true)
+        if attachment then
+            applyAttachmentTransform(attachment.originalPosition, attachment.originalRotation, true)
+        else
+            local original = Gizmo.originalTransform
+            SetEntityCoordsNoOffset(entity, original.coords.x, original.coords.y, original.coords.z, false, false, false)
+            SetEntityRotation(entity, original.rotation.x, original.rotation.y, original.rotation.z, 2, true)
+        end
     end
 
     local result = Gizmo.buildResult(confirmed == true, reason)
@@ -865,17 +998,28 @@ function Gizmo.start(entity, callback, offset, options)
         return false
     end
 
-    if Gizmo.isActive() then
-        Gizmo.stop()
-    end
-
     if type(offset) == "table" and offset.x == nil and offset[1] == nil then
         options = offset
         offset = options.offset
     end
 
+    local attachment
+    if options.followAttachment == true then
+        attachment = createAttachment(entity, options)
+        if not attachment then
+            bridgeDebug("warn", "[pr_bridge:gizmo] followAttachment requer um vínculo com um pai e um referencial válidos.")
+            return false
+        end
+    end
+
+    if Gizmo.isActive() then
+        Gizmo.stop()
+    end
+
     Gizmo.enabled = true
     Gizmo.entity = entity
+    Gizmo.attachment = attachment
+    if attachment then applyAttachmentTransform(attachment.position, attachment.rotation, true) end
     Gizmo.mode = "translate"
     Gizmo.space = "local"
     Gizmo.activeAxis = nil
@@ -972,6 +1116,9 @@ function Gizmo.start(entity, callback, offset, options)
                 end
             end
             Gizmo._threadRunning = false
+            if Gizmo.attachment and Gizmo.session and Gizmo.session.active then
+                Gizmo.cancel("attachment_lost")
+            end
         end)
     end
 
@@ -1000,6 +1147,7 @@ function Gizmo.stop()
     Gizmo.releaseEditorCamera(true)
     Gizmo.enabled = false
     Gizmo.entity = nil
+    Gizmo.attachment = nil
     Gizmo.activeAxis = nil
     Gizmo.hoveredAxis = nil
     Gizmo.isDragging = false
@@ -1533,6 +1681,12 @@ function Gizmo.beginAxisDrag(axis, mx, my)
 end
 
 function Gizmo.setCoords(x, y, z)
+    local attachment = Gizmo.attachment
+    if attachment then
+        if not attachmentExists(attachment) then return false end
+        return applyAttachmentTransform(worldToLocal(attachment.reference, vector3(x, y, z)), attachment.rotation)
+    end
+
     if Gizmo.updateCallback then
         local newPos = vec3(x, y, z)
         local lastPos = Gizmo.lastCoords or vec3(x, y, z)
@@ -1593,7 +1747,7 @@ function Gizmo.placeEntityOnGround()
     local moved = Gizmo.setCoords(coords.x, coords.y, targetZ)
     if not moved then return false end
 
-    if IsEntityAVehicle(entity) then
+    if not Gizmo.attachment and IsEntityAVehicle(entity) then
         pcall(SetVehicleOnGroundProperly, entity)
     end
 
@@ -1603,6 +1757,15 @@ end
 
 function Gizmo.updateAxisDrag(mx, my)
     if not Gizmo.dragAxis then return end
+    if Gizmo.attachment then
+        local axis = Gizmo.getAxisDirection(Gizmo.dragAxis.axis, true)
+        local _, forward, _, up = getCameraInfo()
+        local normal = rejectFromNormal(forward, axis)
+        if vec3LengthSq(normal) < 1e-6 then normal = rejectFromNormal(up, axis) end
+        local before, after = attachedPointerHits(mx, my, Gizmo.getGizmoPosition(), normal)
+        if before and after then moveAttachment(axis * (vec3Dot(after - before, axis) * Gizmo.getSpeedModifier())) end
+        return
+    end
     local rayOrigin, rayDir = screenToWorldRay(mx, my)
     local hitPoint = rayPlaneIntersect(rayOrigin, rayDir, Gizmo.dragAxis.startPos, Gizmo.dragAxis.n)
     if not hitPoint then hitPoint = Gizmo.dragAxis.startHit end
@@ -1663,6 +1826,7 @@ function Gizmo.beginFreeDrag(mx, my)
         startPos = gizmoPos,
         startEntityPos = GetEntityCoords(Gizmo.entity),
         startCameraPos = camPos,
+        lastCameraTarget = Gizmo.attachment and (camPos + camFwd * distance) or nil,
         axis = "xyz",
     }
 end
@@ -1680,6 +1844,12 @@ function Gizmo.updateFreeDrag(mx, my)
 
     local camPos, camFwd = getCameraInfo()
     local newGizmoPos = camPos + vec3Normalize(camFwd) * (drag.distance or GizmoConfig.freeDragDefaultDistance or 2.0)
+    if Gizmo.attachment then
+        local delta = newGizmoPos - drag.lastCameraTarget
+        drag.lastCameraTarget = newGizmoPos
+        if vec3LengthSq(delta) > 1e-8 then moveAttachment(delta) end
+        return
+    end
     local offsetWorld = localToWorld(Gizmo.entity, Gizmo.offset)
     local entityPos = GetEntityCoords(Gizmo.entity)
     local finalPos = newGizmoPos - (offsetWorld - entityPos)
@@ -1689,6 +1859,12 @@ end
 
 function Gizmo.updatePlaneDrag(mx, my)
     if not Gizmo.dragPlane then return end
+    if Gizmo.attachment then
+        local normal = Gizmo.getPlaneNormal(Gizmo.dragPlane.axis)
+        local before, after = attachedPointerHits(mx, my, Gizmo.getGizmoPosition(), normal)
+        if before and after then moveAttachment((after - before) * Gizmo.getSpeedModifier()) end
+        return
+    end
     local rayOrigin, rayDir = screenToWorldRay(mx, my)
     local hitPoint = rayPlaneIntersect(rayOrigin, rayDir, Gizmo.dragPlane.startPos, Gizmo.dragPlane.n)
     if not hitPoint then hitPoint = Gizmo.dragPlane.startHit end
@@ -1737,7 +1913,32 @@ function Gizmo.beginRotationDrag(axis, mx, my)
     Gizmo.updateNui(true)
 end
 
+local function updateAttachedRotation(mx, my)
+    local attachment = Gizmo.attachment
+    if not attachmentExists(attachment) then return end
+    local center = Gizmo.getGizmoPosition()
+    local _, _, normal = Gizmo.getRotationRingBasis(Gizmo.activeAxis)
+    normal = vec3Normalize(normal)
+    local before, after = attachedPointerHits(mx, my, center, normal)
+    if not before or not after then return end
+
+    local angle = angleBetweenOnPlane(before - center, after - center, normal)
+    if math.abs(angle) <= 5e-4 then return end
+    angle = angle * GizmoConfig.sensitivity.rotationDrag * Gizmo.getSpeedModifier()
+    local current = attachmentQuat(attachment.rotation)
+    local delta = axisAngleToQuat(relativeDirection(attachment.reference, normal), angle)
+    local rotated = quatNormalize(quatMul2(delta, current))
+    local position = attachment.position + rotateOffset(current, Gizmo.offset) - rotateOffset(rotated, Gizmo.offset)
+    if applyAttachmentTransform(position, attachmentEuler(rotated)) then
+        Gizmo.rotationCenter = center
+        Gizmo.rotationPlaneNormal = normal
+        Gizmo.rotationDegrees = (Gizmo.rotationDegrees or 0.0) + math.deg(angle)
+        Gizmo.rotationCurrentDirection = vec3Normalize(after - center)
+    end
+end
+
 function Gizmo.updateRotationDrag(mx, my)
+    if Gizmo.attachment then return updateAttachedRotation(mx, my) end
     if not Gizmo.rotationCenter or not Gizmo.rotationPlaneNormal then return end
 
     local rayOrigin, rayDir = screenToWorldRay(mx, my)
@@ -2085,6 +2286,7 @@ function Gizmo.drawDragLine()
 end
 
 function Gizmo.handleTranslation(dx, dy)
+    if Gizmo.attachment and dx == 0 and dy == 0 then return end
     local gizmoPos = Gizmo.getGizmoPosition()
     local camPos, camFwd, camRight, camUp = getCameraInfo()
 
@@ -2188,7 +2390,8 @@ function Gizmo.updatePrecision()
 
     local oldCoords = GetEntityCoords(Gizmo.entity)
     local coords = oldCoords
-    local rotation = GetEntityRotation(Gizmo.entity, 2)
+    local attachment = Gizmo.attachment
+    local rotation = attachment and attachment.rotation or GetEntityRotation(Gizmo.entity, 2)
     local oldRotation = cloneVector3(rotation)
     local speedMultiplier = Gizmo.getPrecisionSpeed()
     local fast = IsDisabledControlPressed(0, 21)
@@ -2219,6 +2422,13 @@ function Gizmo.updatePrecision()
 
     if moved or rotated then
         if Gizmo.beforeTransformCallback then Gizmo.beforeTransformCallback() end
+        if attachment then
+            if attachmentExists(attachment) then
+                local position = attachment.position + relativeDirection(attachment.reference, coords - oldCoords)
+                applyAttachmentTransform(position, rotation)
+            end
+            return
+        end
         Gizmo.lastCoords = oldCoords
         if moved then SetEntityCoordsNoOffset(Gizmo.entity, coords.x, coords.y, coords.z, false, false, false) end
         if rotated then SetEntityRotation(Gizmo.entity, rotation.x, rotation.y, rotation.z, 2, true) end
@@ -2231,6 +2441,10 @@ end
 
 function Gizmo.update()
     if not Gizmo.entity or not DoesEntityExist(Gizmo.entity) or Gizmo.finishPending then return end
+    if Gizmo.attachment and not attachmentExists(Gizmo.attachment) then
+        Gizmo.cancel("attachment_lost")
+        return
+    end
 
     if Gizmo.isPrecisionMode() then
         Gizmo.isDragging = false

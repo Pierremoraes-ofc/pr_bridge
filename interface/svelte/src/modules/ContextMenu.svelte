@@ -4,7 +4,9 @@
   import { alphaColor, iconName, metaItems } from '../lib/forgebox'
   import BootstrapIcon from '../components/BootstrapIcon.svelte'
   import forgeSymbol from '../assets/forge-symbol.webp'
-  import { metadataLayout, menuLogo } from '../lib/contextLayout'
+  import { menuLogo } from '../lib/contextLayout'
+  import { componentTheme } from '../lib/theme'
+  import MetadataPanel from './MetadataPanel.svelte'
 
   export let data: any
   export let visualConfig: any = {}
@@ -15,6 +17,7 @@
   let searchQuery = ''
   let searchInput: HTMLInputElement
 
+  $: metadataTheme = visualConfig.components?.metadata ? componentTheme(visualConfig.palette, visualConfig.components.metadata) : ''
   $: hoveredMetadata = metaItems(hoveredOption?.metadata)
   $: metadataOnLeft = visualConfig?.layout?.metadata === 'left'
   $: logoUrl = menuLogo(visualConfig?.branding?.logoUrl, forgeSymbol)
@@ -71,7 +74,7 @@
 
   function optionColor(option: any): string {
     const map: Record<string, string> = { orange: 'var(--fb-orange)', blue: 'var(--fb-info)', green: 'var(--fb-success)', yellow: 'var(--fb-warning)', red: 'var(--fb-error)', purple: '#8b5cf6', cyan: '#06b6d4' }
-    return map[option?.colorScheme] || getComputedStyle(document.documentElement).getPropertyValue('--fb-orange').trim() || '#ff7a1a'
+    return map[option?.colorScheme] || String(visualConfig?.components?.context?.primary || visualConfig?.palette?.primary || '') || '#ff7a1a'
   }
 
   function hasOptionIcon(icon: unknown): boolean {
@@ -92,7 +95,14 @@
     return 'ctx--top-right'
   }
 
+  function previewHover(option: any, entered: boolean) {
+    if (option.hoverPreview && !option.disabled && !option.readOnly) {
+      fetchNui('context:hover', { id: data.id, index: option.index, entered, __resource: data.__resource })
+    }
+  }
+
   function onOptionEnter(option: any, event: MouseEvent) {
+    previewHover(option, true)
     if (!metaItems(option.metadata).length && !option.image) {
       hoveredOption = null
       return
@@ -104,7 +114,8 @@
 </script>
 
 <div class="ctx-shell">
-  <div class={`ctx pr-interactive ${positionClass(data.position)}`}>
+  <div class:compact={visualConfig?.menus?.context === 'compact'}
+    class={`ctx pr-interactive ${positionClass(data.position || ('top-' + (visualConfig?.layout?.registerContext || 'right')))}`}>
     <div class="ctx__brand" aria-hidden="true"><img class="ctx__brand-image" src={logoUrl} alt="" on:error={logoFallback} /></div>
     <header class="ctx__header">
       {#if data.hasParent}
@@ -131,7 +142,7 @@
 
     <ul class="ctx__list">
       {#each filteredOptions as option}
-        <li class:has-icon={hasOptionIcon(option.icon)} class:is-disabled={option.disabled} class:is-readonly={option.readOnly} class="ctx__item" on:click={() => onSelect(option)} on:mouseenter={(event) => onOptionEnter(option, event)}>
+        <li class:has-icon={hasOptionIcon(option.icon)} class:is-disabled={option.disabled} class:is-readonly={option.readOnly} class="ctx__item" on:click={() => onSelect(option)} on:mouseenter={(event) => onOptionEnter(option, event)} on:mouseleave={() => previewHover(option, false)}>
           {#if hasOptionIcon(option.icon)}
             <span class="ctx__option-icon" style:color={option.iconColor || undefined}>
               <BootstrapIcon name={iconName(option.icon)} />
@@ -156,17 +167,8 @@
   </div>
 
   {#if hoveredMetadata.length || hoveredImage}
-    <div class="ctx__tooltip pr-interactive" use:metadataLayout={{ ...tooltipRect, side: metadataOnLeft ? 'left' : 'right' }}>
-      {#if hoveredImage}<img class="ctx__meta-preview" src={hoveredImage} alt="" />{/if}
-      <ul class="ctx__meta">
-        {#each hoveredMetadata as m}
-          <li class="ctx__meta-item">
-            {#if m.image}<img class="ctx__meta-image" src={m.image} alt="" />{/if}
-            <div class="ctx__meta-content"><span class="ctx__meta-label">{m.label}</span><span class="ctx__meta-value">{m.value}</span></div>
-          </li>
-        {/each}
-      </ul>
-    </div>
+    <MetadataPanel items={hoveredMetadata} image={hoveredImage}
+      anchor={{ ...tooltipRect, side: metadataOnLeft ? 'left' : 'right' }} theme={metadataTheme} />
   {/if}
 </div>
 
@@ -204,14 +206,6 @@
   .ctx__check { width: 18px; height: 18px; display: grid; place-items: center; border-radius: var(--fb-radius-sm); border: 1px solid var(--fb-border); color: transparent; } .ctx__check.is-on { color: var(--fb-text); background: var(--fb-orange); border-color: var(--fb-orange); }
   .ctx__keybind { font-size: 10px; color: var(--fb-text-muted); background: var(--fb-bg-darkest); padding: 2px 6px; border-radius: var(--fb-radius-sm); border: 1px solid var(--fb-border); font-family: var(--fb-font-mono); }
   .ctx__empty { min-height: 54px; display: flex; align-items: center; justify-content: center; gap: 9px; padding: 12px; color: var(--fb-text-muted); font-size: 12px; }
-  .ctx__tooltip { position: absolute; z-index: 30; box-sizing: border-box; width: min(270px, calc(100vw - 24px)); height: auto; max-height: calc(100vh - 24px); padding: 10px; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; pointer-events: auto; border-radius: var(--fb-radius-md); border: 1px solid var(--fb-orange-border); background: var(--fb-nui-surface); box-shadow: 0 18px 48px rgba(0,0,0,.62); }
-  .ctx__tooltip::-webkit-scrollbar { width: 6px; }
-  .ctx__tooltip::-webkit-scrollbar-thumb { background: var(--fb-orange); border-radius: 6px; }
-  .ctx__meta { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
-  .ctx__meta-preview { display: block; width: 100%; max-height: 160px; margin-bottom: 9px; object-fit: contain; border-radius: var(--fb-radius-sm); border: 1px solid var(--fb-border); }
-  .ctx__meta-item { display: flex; align-items: flex-start; gap: 8px; font-size: 11px; }
-  .ctx__meta-image { width: 42px; height: 42px; flex: 0 0 42px; object-fit: cover; border-radius: var(--fb-radius-sm); border: 1px solid var(--fb-border); }
-  .ctx__meta-content { min-width: 0; flex: 1; display: grid; gap: 2px; }
-  .ctx__meta-label { color: var(--fb-text-muted); font-size: 10px; text-transform: uppercase; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .ctx__meta-value { color: var(--fb-text-grey); font-family: var(--fb-font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .ctx.compact .ctx__item{padding:7px 10px;min-height:37px;border-radius:3px}
+  .ctx.compact .ctx__list{gap:3px}
 </style>

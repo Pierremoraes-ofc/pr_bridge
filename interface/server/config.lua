@@ -26,6 +26,12 @@ local defaults = {
         skillCheck = "bottom-center",
         showTextUI = "right-center",
     },
+    components = {},
+    radial = { model = "wheel", position = "center", size = 500, effects = true, labels = true, ring = true },
+    progress = { style = "script", width = 720, height = 14, diameter = 132, percent = true, label = true,
+        cancelHint = true, decoration = true, continuous = false },
+    notifications = { timer = true },
+    menus = { context = "cards", list = "compact" },
     target = {
         x = 50.0,
         y = 50.0,
@@ -111,7 +117,7 @@ local allowedLayout = {
         ["center-left"] = true, ["center-right"] = true,
         ["bottom-left"] = true, ["bottom-center"] = true, ["bottom-right"] = true,
     },
-    progressBar = { ["top-center"] = true, ["bottom-center"] = true },
+    progressBar = { ["top-center"] = true, ["bottom-center"] = true, center = true },
     skillCheck = { ["top-center"] = true, ["bottom-center"] = true },
     showTextUI = {
         ["left-center"] = true, ["right-center"] = true,
@@ -138,6 +144,59 @@ local allowedMarkerIcons = {
 local allowedMarkerEffects = {
     none = true, pulse = true, ["pulse-glow"] = true, spin = true, breathe = true,
 }
+
+local studioRanges = {
+    target = {
+        x = { 0, 100 }, y = { 0, 100 }, optionsY = { 0, 100 }, offsetX = { -500, 500 },
+        width = { 80, 800 }, height = { 18, 100 }, eyeSize = { 12, 120 }, eyeScale = { 0.25, 3 },
+        scale = { 0.25, 3 }, fontSize = { 8, 40 }, backgroundOpacity = { 0, 1 },
+        backgroundFade = { 0, 1 }, markerOpacity = { 0, 1 }, markerDistance = { 1, 25 },
+        markerSize = { 12, 96 }, markerScale = { 0.25, 3 }, markerTargetScale = { 0.25, 3 },
+        markerEffectSpeed = { 0.25, 5 }, markerEffectStrength = { 1, 2 }, wallRayFlags = { 1, 511 },
+    },
+    interact = {
+        pinOpacity = {0,1}, keyOpacity = {0,1}, selectedOpacity = {0,1}, unselectedOpacity = {0,1}, textOpacity = {0,1}, secondaryOpacity = {0,1},
+        scale = { 0.25, 3 }, pinSize = { 10, 120 }, keySize = { 10, 120 }, bulletSize = { 8, 60 },
+        optionWidth = { 80, 600 }, optionHeight = { 18, 80 }, optionGap = { 0, 30 }, fontSize = { 8, 36 },
+        backgroundOpacity = { 0, 1 }, wallRayFlags = { 1, 511 },
+        cleanKeySize = { 10, 48 }, cleanBackgroundOpacity = { 0, 1 },
+        textOutlineWidth = { 0, 3 }, iconOutlineWidth = { 0, 3 },
+        perspectiveMaxAngle = { 0, 35 }, perspectiveSensitivity = { 0.1, 3 },
+        perspectiveDistance = { 250, 2000 }, perspectiveSmoothing = { 0, 400 },
+    },
+    bubble = {
+        backgroundOpacity = { 0, 1 }, borderOpacity = { 0, 1 }, minWidth = { 80, 400 },
+        maxWidth = { 140, 800 }, borderWidth = { 0, 8 }, radius = { 0, 60 },
+        tailSize = { 8, 40 }, fontSize = { 8, 28 }, titleSize = { 8, 32 },
+    },
+}
+
+local function choices(set)
+    local values = {}
+    for value in pairs(set) do values[#values + 1] = value end
+    table.sort(values)
+    return values
+end
+
+local studioCatalog = {
+    ranges = studioRanges,
+    eyeIcons = choices(allowedTargetIcons),
+    markerIcons = choices(allowedMarkerIcons),
+    markerEffects = choices(allowedMarkerEffects),
+    interactStyles = choices(allowedInteractStyles),
+    interactFonts = choices(allowedInteractFonts),
+}
+
+local function normalizeTargetIcon(value)
+    if type(value) ~= "string" or #value > 96 or value:find("%c") then return end
+    value = value:lower():match("^%s*(.-)%s*$"):gsub("%s+", " ")
+    if value:match("^bi bi%-[a-z0-9][a-z0-9%-]*$")
+        or value:match("^fa%-solid fa%-[a-z0-9][a-z0-9%-]*$")
+        or value:match("^fa%-regular fa%-[a-z0-9][a-z0-9%-]*$")
+        or value:match("^fa%-brands fa%-[a-z0-9][a-z0-9%-]*$") then
+        return value
+    end
+end
 
 local function clone(value)
     if type(value) ~= "table" then return value end
@@ -188,26 +247,57 @@ local function sanitize(input)
         output.layout[key] = allowedLayout[key][value] and value or fallback
     end
 
-    local target = type(input.target) == "table" and input.target or {}
-    local ranges = {
-        x = { 0, 100 }, y = { 0, 100 }, optionsY = { 0, 100 }, offsetX = { -500, 500 },
-        width = { 80, 800 }, height = { 18, 100 }, eyeSize = { 12, 120 }, eyeScale = { 0.25, 3 },
-        scale = { 0.25, 3 }, fontSize = { 8, 40 }, backgroundOpacity = { 0, 1 },
-        backgroundFade = { 0, 1 }, markerOpacity = { 0, 1 }, markerDistance = { 1, 25 },
-        markerSize = { 12, 96 }, markerScale = { 0.25, 3 }, markerTargetScale = { 0.25, 3 },
-        markerEffectSpeed = { 0.25, 5 }, markerEffectStrength = { 1, 2 }, wallRayFlags = { 1, 511 },
+    local components = type(input.components) == "table" and input.components or {}
+    local widgetColors = {
+        input = { "fieldColor" },
+        textui = { "keyBackground", "keyText", "iconColor" },
+        skill = { "needleColor" },
     }
-    for key, range in pairs(ranges) do
+    for _, name in ipairs({ "context", "menu", "radial", "progress", "notify", "input", "alert", "metadata", "textui", "skill" }) do
+        local source = type(components[name]) == "table" and components[name] or {}
+        local result = {}
+        for _, key in ipairs({ "primary", "primaryHover", "surface", "text", "textMuted", "border" }) do
+            result[key] = normalizeColor(source[key])
+        end
+        for _, key in ipairs(widgetColors[name] or {}) do
+            result[key] = normalizeColor(source[key])
+        end
+        local opacity = tonumber(source.surfaceOpacity)
+        if opacity and opacity == opacity then result.surfaceOpacity = math.max(0.15, math.min(1, opacity)) end
+        if next(result) then output.components[name] = result end
+    end
+    local function applyOptions(name, enums, sizes)
+        local source = type(input[name]) == "table" and input[name] or {}
+        local result = output[name]
+        for key, choices in pairs(enums) do if choices[source[key]] then result[key] = source[key] end end
+        for key, range in pairs(sizes) do
+            local value = tonumber(source[key])
+            if value and value == value then result[key] = math.floor(math.max(range[1], math.min(range[2], value))) end
+        end
+        for key, value in pairs(result) do
+            if type(value) == "boolean" and type(source[key]) == "boolean" then result[key] = source[key] end
+        end
+    end
+    applyOptions("radial", {
+        model = { wheel = true, arc = true, orbit = true, classic = true },
+        position = { center = true, top = true, bottom = true, left = true, right = true },
+    }, { size = { 300, 720 } })
+    -- Existing configurations retain the previous radial until an administrator selects a layout.
+    if input.radial == nil then output.radial.model = "classic" end
+    applyOptions("progress", { style = { script = true, bar = true, circle = true } },
+        { width = { 240, 960 }, height = { 4, 40 }, diameter = { 70, 260 } })
+    applyOptions("notifications", {}, {})
+    applyOptions("menus", { context = { cards = true, compact = true }, list = { cards = true, compact = true } }, {})
+
+    local target = type(input.target) == "table" and input.target or {}
+    for key, range in pairs(studioRanges.target) do
         local value = tonumber(target[key]) or defaults.target[key]
         output.target[key] = math.max(range[1], math.min(range[2], value))
     end
-    local eyeIcon = tostring(target.eyeIcon or defaults.target.eyeIcon)
-    output.target.eyeIcon = allowedTargetIcons[eyeIcon] and eyeIcon or defaults.target.eyeIcon
-    local markerIcon = tostring(target.markerIcon or defaults.target.markerIcon)
-    local markerTargetIcon = tostring(target.markerTargetIcon or defaults.target.markerTargetIcon)
+    for _, key in ipairs({ "eyeIcon", "markerIcon", "markerTargetIcon" }) do
+        output.target[key] = normalizeTargetIcon(target[key]) or defaults.target[key]
+    end
     local markerEffect = tostring(target.markerEffect or defaults.target.markerEffect)
-    output.target.markerIcon = allowedMarkerIcons[markerIcon] and markerIcon or defaults.target.markerIcon
-    output.target.markerTargetIcon = allowedMarkerIcons[markerTargetIcon] and markerTargetIcon or defaults.target.markerTargetIcon
     output.target.markerEffect = allowedMarkerEffects[markerEffect] and markerEffect or defaults.target.markerEffect
     output.target.markerChangeOnTarget = target.markerChangeOnTarget ~= false
     output.target.wallDetection = target.wallDetection ~= false
@@ -221,17 +311,7 @@ local function sanitize(input)
     end
 
     local interact = type(input.interact) == "table" and input.interact or {}
-    local interactRanges = {
-        pinOpacity = {0,1}, keyOpacity = {0,1}, selectedOpacity = {0,1}, unselectedOpacity = {0,1}, textOpacity = {0,1}, secondaryOpacity = {0,1},
-        scale = { 0.25, 3 }, pinSize = { 10, 120 }, keySize = { 10, 120 }, bulletSize = { 8, 60 },
-        optionWidth = { 80, 600 }, optionHeight = { 18, 80 }, optionGap = { 0, 30 }, fontSize = { 8, 36 },
-        backgroundOpacity = { 0, 1 }, wallRayFlags = { 1, 511 },
-        cleanKeySize = { 10, 48 }, cleanBackgroundOpacity = { 0, 1 },
-        textOutlineWidth = { 0, 3 }, iconOutlineWidth = { 0, 3 },
-        perspectiveMaxAngle = { 0, 35 }, perspectiveSensitivity = { 0.1, 3 },
-        perspectiveDistance = { 250, 2000 }, perspectiveSmoothing = { 0, 400 },
-    }
-    for key, range in pairs(interactRanges) do
+    for key, range in pairs(studioRanges.interact) do
         local value = tonumber(interact[key]) or defaults.interact[key]
         output.interact[key] = math.max(range[1], math.min(range[2], value))
     end
@@ -262,12 +342,7 @@ local function sanitize(input)
     end
 
     local bubble = type(input.bubble) == "table" and input.bubble or {}
-    local bubbleRanges = {
-        backgroundOpacity = { 0, 1 }, borderOpacity = { 0, 1 }, minWidth = { 80, 400 },
-        maxWidth = { 140, 800 }, borderWidth = { 0, 8 }, radius = { 0, 60 },
-        tailSize = { 8, 40 }, fontSize = { 8, 28 }, titleSize = { 8, 32 },
-    }
-    for key, range in pairs(bubbleRanges) do
+    for key, range in pairs(studioRanges.bubble) do
         local value = tonumber(bubble[key]) or defaults.bubble[key]
         output.bubble[key] = math.max(range[1], math.min(range[2], value))
     end
@@ -303,7 +378,13 @@ local function isAdmin(source)
         or isAceAllowed(source, "group.admin")
 end
 
+exports('CanOpenForgeBossPanel', function(source)
+    return GetInvokingResource() == 'forge-boss' and type(source) == 'number' and source > 0 and isAdmin(source)
+end)
+
+local studioDefaults = sanitize(defaults)
 local current = loadConfig()
+local studioRevision = 0
 local function publishVisualConfig()
     local record = Bridge.settings.publish("interface", current)
     -- The owning configuration service announces a committed change. The cache
@@ -316,7 +397,7 @@ Bridge.callback.register("pr_bridge:ui:isAdmin", function(source)
     return isAdmin(source)
 end)
 
-Bridge.callback.register("pr_bridge:ui:saveConfig", function(source, input)
+local function saveFor(source, input)
     if not isAdmin(source) then return false, "no_permission" end
 
     if type(input) ~= "table" then return false, "invalid_config" end
@@ -331,30 +412,65 @@ Bridge.callback.register("pr_bridge:ui:saveConfig", function(source, input)
             end
         end
     end
+    if type(input.target) == "table" then
+        for _, key in ipairs({ "eyeIcon", "markerIcon", "markerTargetIcon" }) do
+            if input.target[key] ~= nil and not normalizeTargetIcon(input.target[key]) then return false, "invalid_target_icon" end
+        end
+    end
     local nextConfig = sanitize(input)
     if not saveConfig(nextConfig) then return false, "save_failed" end
 
     current = nextConfig
+    studioRevision = studioRevision + 1
     publishVisualConfig()
     return true, current
-end)
+end
+Bridge.callback.register("pr_bridge:ui:saveConfig", saveFor)
 
 Bridge.callback.register("pr_bridge:ui:resetConfig", function(source)
     if not isAdmin(source) then return false, "no_permission" end
 
-    local nextConfig = clone(defaults)
+    local nextConfig = clone(studioDefaults)
     if not saveConfig(nextConfig) then return false, "save_failed" end
 
     current = nextConfig
+    studioRevision = studioRevision + 1
     publishVisualConfig()
     return true, current
 end)
 
+-- Keep studio requests with the resource that owns the NUI and its configuration.
+local lastStudioRequest = {}
+RegisterNetEvent("pr_bridge:ui:studioRequest", function(id, action, input, revision)
+    local src = tonumber(source)
+    if not src or src < 1 or type(id) ~= "number" or (action ~= "open" and action ~= "save") then return end
+    local now = GetGameTimer()
+    if (lastStudioRequest[src] or -1000) + 250 > now then
+        TriggerClientEvent("pr_bridge:ui:studioResponse", src, id, { ok = false, error = "rate_limited" })
+        return
+    end
+    lastStudioRequest[src] = now
+    local result
+    if not isAdmin(src) then
+        result = { ok = false, error = "no_permission" }
+    elseif action == "open" then
+        result = { ok = true, config = current, defaults = studioDefaults, catalog = studioCatalog, revision = studioRevision }
+    elseif revision ~= studioRevision then
+        result = { ok = false, error = "stale_config" }
+    else
+        local ok, value = saveFor(src, input)
+        result = ok and { ok = true, config = value, revision = studioRevision }
+            or { ok = false, error = value }
+    end
+    TriggerClientEvent("pr_bridge:ui:studioResponse", src, id, result)
+end)
+AddEventHandler("playerDropped", function() lastStudioRequest[tonumber(source) or 0] = nil end)
+
 local commandApi = PRCore.load("@pr_bridge/bridge/addCommand/server", _ENV)
 commandApi.add("pr_ui_admin", {
     help = "Abre as configuracoes visuais globais do pr_bridge",
-    -- ACEs sao verificadas abaixo pela mesma regra dos callbacks do painel.
-    restricted = false,
+    access = "admin", ace = "command.pr_ui_admin",
+    canAccess = isAdmin, suggestionAccess = isAdmin,
 }, function(source)
     if not isAdmin(source) or tonumber(source) == 0 then return end
     TriggerClientEvent("pr_bridge:ui:openAdmin", source)

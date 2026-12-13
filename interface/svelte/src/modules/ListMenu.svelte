@@ -26,7 +26,7 @@
   })
 </script>
 <svelte:window on:keydown={key} />
-<div bind:this={root} class={`pr-list-menu ${data.position || 'top-left'}`}>
+<div bind:this={root} class:cards={data.visualStyle === 'cards'} class={`pr-list-menu ${data.position || 'top-left'}`}>
   <header><span>{data.title}</span>{#if data.canClose !== false}<button aria-label="Close" on:click={() => controller.key('Escape')}>×</button>{/if}</header>
   <section>
     {#each data.options as item, i}
@@ -41,3 +41,9 @@
   </section>
   {#if value?.description || option?.description}<div class="list-description">{value?.description || option.description}</div>{/if}
 </div>
+
+<style>
+  .pr-list-menu{background:var(--fb-nui-surface)}
+  .pr-list-menu.cards .list-option{margin-bottom:5px;border:1px solid var(--fb-border);background:var(--fb-nui-field)}
+  .pr-list-menu.cards .list-option.active{background:var(--fb-orange-subtle);color:var(--fb-text);border-color:var(--fb-orange)}
+</style>

@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { onNuiMessage, fetchNui, isEnvBrowser } from './nui/bridge'
-  import { applyVisualConfig } from './lib/theme'
+  import { applyVisualConfig, componentTheme } from './lib/theme'
+  import VisualStudio from './modules/VisualStudio.svelte'
   import ContextMenu from './modules/ContextMenu.svelte'
   import ListMenu from './modules/ListMenu.svelte'
   import AlertDialog from './modules/AlertDialog.svelte'
@@ -31,6 +32,13 @@
   let gizmo: any = null
   let visualConfig: any = {}
   let notifySequence = 0
+  let studio: any = null
+  $: themedNotifies = visualConfig?.notifications?.timer === false
+    ? notifies.map(item => ({ ...item, showDuration:false })) : notifies
+
+  async function closeStudio() {
+    await fetchNui('studio:close')
+  }
 
   function pushNotify(data: any) {
     notifySequence += 1
@@ -71,6 +79,8 @@
 
     const unsubscribers = [
       onNuiMessage('theme:apply', applyTheme),
+      onNuiMessage('studio:open', data => { studio = data; context = null; menu = null }),
+      onNuiMessage('studio:close', () => { studio = null }),
       onNuiMessage('context:open', (data) => { menu = null; context = data }),
       onNuiMessage('context:close', () => (context = null)),
       onNuiMessage('menu:open', (data) => { context = null; menu = data }),
@@ -112,6 +122,7 @@
     void fetchNui('ui:ready')
 
     const onKey = (e: KeyboardEvent) => {
+      if (studio) { if (e.key === 'Escape') void closeStudio(); return }
       if (menu && !input && !alert) return
       if (e.key !== 'Escape') return
 
@@ -138,6 +149,7 @@
 
     if (isEnvBrowser()) {
       ;(window as any).__prUiDebug = {
+        openStudio: (data: any) => { studio = data },
         openNotify: () => {
           pushNotify({ id: Date.now(), title: 'Forgebox UI', description: 'Notificacao Svelte ativa.', type: 'success', duration: 5000 })
         },
@@ -151,22 +163,33 @@
 </script>
 
 <div class="pr-root">
-  {#if context}<ContextMenu data={context} {visualConfig} />{/if}
-  {#if menu}{#key menu}<ListMenu data={menu} blocked={!!(input || alert || skillcheck)} />{/key}{/if}
-  {#if alert}<AlertDialog data={alert} />{/if}
-  {#if input}<InputDialog data={input} />{/if}
-  <NotifyStack items={notifies} position={visualConfig?.layout?.notify || 'top-right'} on:remove={(event) => removeNotify(event.detail)} />
-  {#if textui}<TextUI data={textui} />{/if}
-  {#if progress}<ProgressBar data={progress} />{/if}
-  {#if radial}<RadialMenu data={radial} />{/if}
+  {#if context}<div class="scope" style={componentTheme(visualConfig.palette,visualConfig.components?.context)}><ContextMenu data={context} {visualConfig} />
+  </div>{/if}
+  {#if menu}<div class="scope" style={componentTheme(visualConfig.palette,visualConfig.components?.menu)}>{#key menu}<ListMenu data={{
+    ...menu, position: menu.positionExplicit === false ? 'top-' + (visualConfig?.layout?.registerMenu || 'left') : menu.position,
+    visualStyle: visualConfig?.menus?.list,
+  }} blocked={!!(input || alert || skillcheck || studio)} />{/key}</div>{/if}
+  {#if alert}<div class="scope" style={componentTheme(visualConfig.palette,visualConfig.components?.alert)}><AlertDialog data={alert} /></div>{/if}
+  {#if input}<div class="scope" style={componentTheme(visualConfig.palette,visualConfig.components?.input)}><InputDialog data={input} /></div>{/if}
+  <div class="scope" style={componentTheme(visualConfig.palette,visualConfig.components?.notify)}><NotifyStack items={themedNotifies} position={visualConfig?.layout?.notify || 'top-right'} on:remove={(event) => removeNotify(event.detail)} /></div>
+  {#if textui}<div class="scope" style={componentTheme(visualConfig.palette,visualConfig.components?.textui)}><TextUI data={textui} /></div>{/if}
+  {#if progress}<div class="scope" style={componentTheme(visualConfig.palette,visualConfig.components?.progress)}>{#key progress}
+    <ProgressBar data={{...progress,position:progress.position || visualConfig?.layout?.progressBar}} visual={visualConfig.progress || {}} />
+  {/key}</div>{/if}
+  {#if radial && !studio}<div class="scope" style={componentTheme(visualConfig.palette,visualConfig.components?.radial)}>
+    <RadialMenu data={radial} visual={visualConfig.radial || {}} />
+  </div>{/if}
+  {#if studio}<VisualStudio data={studio} close={closeStudio} />{/if}
   <TargetEye data={target} eyeIcon={visualConfig?.target?.eyeIcon || 'fa-solid fa-eye'} visual={visualConfig?.target || {}} />
   <WorldInteract data={interact} visual={visualConfig?.interact || {}} />
-  {#if skillcheck}<SkillCheck data={skillcheck} />{/if}
+  {#if skillcheck}<div class="scope" style={componentTheme(visualConfig.palette,visualConfig.components?.skill)}><SkillCheck data={skillcheck} /></div>{/if}
   <BubbleNotify items={bubbles} />
   {#if gizmo}<GizmoHud data={gizmo} />{/if}
 </div>
 
 <style>
+  .scope { display: contents; }
+
   .pr-root {
     position: relative;
     width: 100%;

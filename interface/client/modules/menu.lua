@@ -36,7 +36,7 @@ return function(Renderer)
         end
         Renderer.send("menu:open", {
             id = id, title = menu.data.title, options = serialise(menu.data.options),
-            position = menu.data.position or "top-left", canClose = menu.data.canClose,
+            position = menu.data.position or "top-left", positionExplicit = menu.data.position ~= nil, canClose = menu.data.canClose,
             startIndex = math.max(1, math.min(#menu.data.options, tonumber(startIndex) or 1)),
         })
     end

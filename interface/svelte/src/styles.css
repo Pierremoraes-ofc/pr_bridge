@@ -72,23 +72,23 @@ html[data-context-side='right'] .ctx {
   right: 7% !important;
 }
 
-html[data-input-side='left'] .input-backdrop,
-html[data-alert-side='left'] .alert-backdrop {
+html[data-input-side='left'] .input-backdrop:not(.is-preview),
+html[data-alert-side='left'] .alert-backdrop:not(.is-preview) {
   justify-content: flex-start !important;
 }
 
-html[data-input-side='right'] .input-backdrop,
-html[data-alert-side='right'] .alert-backdrop {
+html[data-input-side='right'] .input-backdrop:not(.is-preview),
+html[data-alert-side='right'] .alert-backdrop:not(.is-preview) {
   justify-content: flex-end !important;
 }
 
-html[data-input-side='center'] .input-backdrop,
-html[data-alert-side='center'] .alert-backdrop {
+html[data-input-side='center'] .input-backdrop:not(.is-preview),
+html[data-alert-side='center'] .alert-backdrop:not(.is-preview) {
   justify-content: center !important;
 }
 
 
-html[data-textui-position='left-center'] .textui { left: 3% !important; right: auto !important; top: 50% !important; bottom: auto !important; transform: translateY(-50%) !important; }
-html[data-textui-position='right-center'] .textui { right: 3% !important; left: auto !important; top: 50% !important; bottom: auto !important; transform: translateY(-50%) !important; }
-html[data-textui-position='top-center'] .textui { top: 5% !important; bottom: auto !important; left: 50% !important; right: auto !important; transform: translateX(-50%) !important; }
-html[data-textui-position='bottom-center'] .textui { bottom: 5% !important; top: auto !important; left: 50% !important; right: auto !important; transform: translateX(-50%) !important; }
+html[data-textui-position='left-center'] .textui:not(.is-preview) { left: 3% !important; right: auto !important; top: 50% !important; bottom: auto !important; transform: translateY(-50%) !important; }
+html[data-textui-position='right-center'] .textui:not(.is-preview) { right: 3% !important; left: auto !important; top: 50% !important; bottom: auto !important; transform: translateY(-50%) !important; }
+html[data-textui-position='top-center'] .textui:not(.is-preview) { top: 5% !important; bottom: auto !important; left: 50% !important; right: auto !important; transform: translateX(-50%) !important; }
+html[data-textui-position='bottom-center'] .textui:not(.is-preview) { bottom: 5% !important; top: auto !important; left: 50% !important; right: auto !important; transform: translateX(-50%) !important; }

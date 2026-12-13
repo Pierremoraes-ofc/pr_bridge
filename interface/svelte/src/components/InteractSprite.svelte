@@ -2,12 +2,13 @@
 import BootstrapIcon from './BootstrapIcon.svelte'
 export let model='obtaizen_ui'
 export let kind='pin'
+const assets = new URL('./interact-assets/', document.baseURI).href
 const shapes=new Set(['circle','record-circle','crosshair','bullseye','geo-alt-fill','cursor-fill','diamond'])
 $: shape=shapes.has(model)
 $: secondary = kind==='pin' ? 'var(--pr-interact-secondary-color)' : kind==='interact' ? 'var(--pr-interact-key-secondary-color)' : (kind==='selected'||kind==='select_opt') ? 'var(--pr-interact-selected-secondary-color)' : 'var(--pr-interact-unselected-secondary-color)'
-function asset(){
+function asset(model: string, kind: string){
  const names:Record<string,string>={pin:'point',interact:'key',selected:'label',unselected:'label_no',select_opt:'circle_selected',unselect_opt:'circle'}
- return `https://cfx-nui-pr_bridge/interface/dist/svelte/interact-assets/${model==='gold_circle'?'blue_circle':model}/${model==='obtaizen_ui'?names[kind]:kind}.png`
+ return `${assets}${model==='gold_circle'?'blue_circle':model}/${model==='obtaizen_ui'?names[kind]:kind}.png`
 }
 </script>
 <span class="sprite-content" style={`--sprite-secondary:${secondary}`}>
@@ -27,8 +28,8 @@ function asset(){
 {:else if shape && (kind==='pin'||kind==='interact')}
 <span class="icon back"><BootstrapIcon name={model}/></span><span class="icon front"><BootstrapIcon name={model}/></span>
 {:else}
-<span class="layer back" style={`--mask:url("${shape?'https://cfx-nui-pr_bridge/interface/dist/svelte/interact-assets/blue_circle/'+kind+'.png':asset()}")`}></span>
-<span class="layer front" style={`--mask:url("${shape?'https://cfx-nui-pr_bridge/interface/dist/svelte/interact-assets/blue_circle/'+kind+'.png':asset()}")`}></span>
+<span class="layer back" style={`--mask:url("${shape?assets+'blue_circle/'+kind+'.png':asset(model, kind)}")`}></span>
+<span class="layer front" style={`--mask:url("${shape?assets+'blue_circle/'+kind+'.png':asset(model, kind)}")`}></span>
 {/if}
 </span>
 <style>.sprite-content{display:block;width:100%;height:100%}svg{width:100%;height:100%;overflow:visible}.layer,.icon{position:absolute;inset:0}.layer{background:currentColor;mask:var(--mask) center/100% 100% no-repeat;-webkit-mask:var(--mask) center/100% 100% no-repeat}.back{color:var(--sprite-secondary);transform:translate(-2px,3px)}.front{color:inherit}.icon{display:flex;align-items:center;justify-content:center}.icon :global(svg){width:100%;height:100%}</style>

@@ -4,6 +4,9 @@
   import BootstrapIcon from '../components/BootstrapIcon.svelte'
 
   export let data: any
+  export let preview = false
+  export let position = 'center'
+  export let labels = {close:'Fechar', cancel:'Cancelar', confirm:'Confirmar'}
 
   let values: Record<number, any> = {}
   let openSelect: number | null = null
@@ -97,6 +100,7 @@
   }
 
   function submit() {
+    if (preview) return
     const ordered: unknown[] = []
     for (const row of data.rows || []) {
       if (row.required && isEmpty(values[row.index])) return
@@ -106,7 +110,7 @@
   }
 
   function close() {
-    if (data.options?.allowCancel === false) return
+    if (preview || data.options?.allowCancel === false) return
     fetchNui('input:close', { __resource: data.__resource })
   }
 
@@ -147,12 +151,12 @@
   }
 </script>
 
-<div class="input-backdrop pr-interactive">
+<div class="input-backdrop pr-interactive" class:is-preview={preview} data-position={position}>
   <form class={`input fb-panel ${data.options?.size ? `input--${data.options.size}` : ''}`} on:submit|preventDefault={submit}>
     <header class="input__header">
       <h2 class="input__heading">{data.heading || data.title}</h2>
       {#if data.options?.allowCancel !== false}
-        <button type="button" class="input__close" aria-label="Fechar" on:click={close}><BootstrapIcon name="x-lg" /></button>
+        <button type="button" class="input__close" aria-label={labels.close} on:click={close}><BootstrapIcon name="x-lg" /></button>
       {/if}
     </header>
 
@@ -239,21 +243,24 @@
     </div>
 
     <div class="input__actions">
-      {#if data.options?.allowCancel !== false}<button type="button" class="fb-btn fb-btn-secondary" on:click={close}>Cancelar</button>{/if}
-      <button type="submit" class="fb-btn fb-btn-primary">Confirmar</button>
+      {#if data.options?.allowCancel !== false}<button type="button" class="fb-btn fb-btn-secondary" on:click={close}>{labels.cancel}</button>{/if}
+      <button type="submit" class="fb-btn fb-btn-primary">{labels.confirm}</button>
     </div>
   </form>
 </div>
 
 <style>
- .input__section { margin:14px 0 0; padding:12px 0 8px; border-bottom:1px solid #ffffff25; color:#ff7a1a; font-size:15px; }
+ .input__section { margin:14px 0 0; padding:12px 0 8px; border-bottom:1px solid #ffffff25; color:var(--fb-orange); font-size:15px; }
   .input__tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 40px; }
   .input__tag { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; border: 1px solid var(--fb-border-hover); border-radius: 5px; padding: 3px 7px; background: var(--fb-orange-subtle); color: var(--fb-text); cursor: pointer; }
   .input__tag span { overflow-wrap: anywhere; }
   .input__tags-toggle { flex: 1; display: flex; justify-content: space-between; align-items: center; gap: 8px; min-width: 25px; border: 0; background: transparent; color: var(--fb-text-muted); cursor: pointer; }
 
   .input-backdrop { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 18px; background: transparent; animation: fb-fade-in .2s ease; }
-  .input { width: min(460px,92vw); max-height: min(80vh,720px); display: flex; flex-direction: column; background: var(--fb-nui-surface); animation: fb-pop-in .24s cubic-bezier(.1,.8,.25,1); }
+  .input-backdrop.is-preview[data-position='left'] { justify-content:flex-start; }
+  .input-backdrop.is-preview[data-position='right'] { justify-content:flex-end; }
+  .input .fb-input { background:var(--pr-input-field, var(--fb-nui-field)); }
+  .input { color:var(--fb-text); width: min(460px,92vw); max-height: min(80vh,720px); display: flex; flex-direction: column; background: var(--fb-nui-surface); animation: fb-pop-in .24s cubic-bezier(.1,.8,.25,1); }
   .input--xs { width: min(340px,92vw); } .input--sm { width: min(400px,92vw); } .input--md { width: min(520px,92vw); } .input--lg { width: min(640px,92vw); } .input--xl { width: min(760px,92vw); }
   .input__header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 18px 12px; border-bottom: 1px solid var(--fb-border); }
   .input__heading { font-family: var(--fb-font-heading); font-size: 16px; font-weight: 600; }

@@ -221,7 +221,8 @@ end
 local function buildEntityData(entity, hitCoords)
     if not canUseEntity(entity) then return nil end
 
-    local playerCoords = GetEntityCoords(PlayerPedId())
+    local playerPed = PlayerPedId()
+    local playerCoords = GetEntityCoords(playerPed)
     local coords = GetEntityCoords(entity)
     local rotation = GetEntityRotation(entity, 2)
     local velocity = GetEntityVelocity(entity)
@@ -258,11 +259,14 @@ local function buildEntityData(entity, hitCoords)
 
     if entityType == "ped" or entityType == "player" then
         local relationGroup = GetPedRelationshipGroupHash(entity)
+        local ok, relation = pcall(function()
+            return GetRelationshipBetweenGroups(relationGroup, GetPedRelationshipGroupHash(playerPed))
+        end)
         data.ped = {
             armour = GetPedArmour(entity),
             maxHealth = GetPedMaxHealth(entity),
             relationGroup = relationGroup,
-            relationToPlayer = getPedRelationshipType(GetRelationshipBetweenPeds(relationGroup, PlayerPedId())),
+            relationToPlayer = getPedRelationshipType(ok and relation or nil),
         }
     elseif entityType == "vehicle" then
         data.vehicle = {
@@ -276,6 +280,12 @@ local function buildEntityData(entity, hitCoords)
     end
 
     return data
+end
+
+local function readEntityData(entity, hitCoords)
+    -- Streaming can remove an entity between the hit and the native reads.
+    local ok, data = pcall(buildEntityData, entity, hitCoords)
+    if ok then return data end
 end
 
 local function drawEntityBoundingBox(entity, color)
@@ -702,16 +712,37 @@ local function runThread()
             -- A sessao modal do gizmo e a unica dona de ENTER/BACKSPACE.
         else
 
+            local pointOnly = state.options.pointOnly
+            if pointOnly then
+                DisableControlAction(0, 24, true)
+                DisableControlAction(0, 25, true)
+                DisableControlAction(0, 257, true)
+                DisablePlayerFiring(PlayerId(), true)
+            end
             local playerPed = PlayerPedId()
             local position = GetEntityCoords(playerPed)
-            local hit, coords, entity = rayCastGamePlayCamera(state.options.distance or 1000.0)
+            local options = state.options
+            local hit, coords, entity
+            if pointOnly and PRRaycast then
+                hit, entity, coords = PRRaycast.fromCamera(options.distance or 12.0)
+                if not state.active or state.options ~= options then break end
+            else
+                hit, coords, entity = rayCastGamePlayCamera(options.distance or 1000.0)
+            end
             local color = { r = 255, g = 255, b = 255, a = 200 }
             local validTarget = (hit == 1 or hit == true) and canUseEntity(entity)
+            local data = validTarget and not state.options.pointOnly and readEntityData(entity, coords)
 
-            if validTarget then
+            if state.options.pointOnly then
+                if validTarget then color = { r = 0, g = 255, b = 0, a = 200 } end
+                state.target = {
+                    hit = validTarget,
+                    coords = coords,
+                    entity = validTarget and entity or 0,
+                }
+            elseif data then
                 color = { r = 0, g = 255, b = 0, a = 200 }
 
-                local data = buildEntityData(entity, coords)
                 state.target = {
                     hit = true,
                     coords = coords,
@@ -758,7 +789,7 @@ local function runThread()
                 drawLaserSphere(coords, color)
             end
 
-            drawButtons()
+            if not state.options.pointOnly then drawButtons() end
 
             if isCancelReleased() then
                 DevLaser.stop()
@@ -771,7 +802,7 @@ local function runThread()
 end
 
 function DevLaser.inspectEntity(entity)
-    return buildEntityData(entity, state.target and state.target.coords)
+    return readEntityData(entity, state.target and state.target.coords)
 end
 
 function DevLaser.getTarget()
@@ -815,7 +846,7 @@ function DevLaser.moveWithGizmo(entity)
         hit = true,
         coords = GetEntityCoords(entity),
         entity = entity,
-        data = buildEntityData(entity, GetEntityCoords(entity)),
+        data = readEntityData(entity, GetEntityCoords(entity)),
     }
 
     gizmo.start(entity, function()
@@ -907,5 +938,6 @@ DevLaser.IsActive = DevLaser.isActive
 DevLaser.GetTarget = DevLaser.getTarget
 DevLaser.InspectEntity = DevLaser.inspectEntity
 DevLaser.MoveWithGizmo = DevLaser.moveWithGizmo
+DevLaser.drawEntityBox = drawEntityBoundingBox
 
 return DevLaser

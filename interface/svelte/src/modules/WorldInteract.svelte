@@ -4,6 +4,7 @@
   import { iconName } from '../lib/forgebox'
   export let data: any = { entries: [] }
   export let visual: any = {}
+  export let preview = false
 
   $: entries = Array.isArray(data?.entries) ? data.entries : []
   $: actionKey = String(data?.key || 'E')
@@ -22,10 +23,11 @@
 </script>
 
 {#if entries.length > 0}
-  <div class:perspective class="interact-layer" style={`--pr-interact-tilt-y:${tiltY}deg`} aria-hidden="true">
+  <div class:perspective class:preview class="interact-layer"
+    style:--pr-interact-icon-filter={preview && visual.iconOutline ? 'url(#pr-studio-interact-icon-outline)' : undefined} style={`--pr-interact-tilt-y:${tiltY}deg`} aria-hidden="true">
     <svg class="outline-defs" width="0" height="0" focusable="false">
       <defs>
-        <filter id="pr-interact-icon-outline" x="-100%" y="-100%" width="300%" height="300%" color-interpolation-filters="sRGB">
+        <filter id={preview ? 'pr-studio-interact-icon-outline' : 'pr-interact-icon-outline'} x="-100%" y="-100%" width="300%" height="300%" color-interpolation-filters="sRGB">
           <feMorphology in="SourceAlpha" operator="dilate" radius={outlineWidth} result="outline" />
           <feFlood flood-color={visual?.iconOutlineColor || '#000000'} result="color" />
           <feComposite in="color" in2="outline" operator="in" result="coloredOutline" />
@@ -34,7 +36,7 @@
       </defs>
     </svg>
     {#each entries as entry (entry.id)}
-      <div class:active={entry.active} class:clean class="interaction" style={`--ix:${Number(entry.x) * 100}vw;--iy:${Number(entry.y) * 100}vh`}>
+      <div class:active={entry.active} class:clean class="interaction" style={`--ix:${Number(entry.x) * 100}${preview ? 'cqw' : 'vw'};--iy:${Number(entry.y) * 100}${preview ? 'cqh' : 'vh'}`}>
         {#if entry.active}
           <div class="options">
             {#each entry.options || [] as option, index (`${entry.id}:${index}`)}
@@ -74,6 +76,10 @@
 
 <style>
   .interact-layer { position: fixed; inset: 0; z-index: var(--pr-interact-z, 38); pointer-events: none; user-select: none; font-family: var(--pr-interact-font-family, Inter, Nunito, sans-serif); }
+  .interact-layer.preview { position: absolute; }
+  .preview.perspective .options, .preview.perspective .pin, .preview.perspective .clean-pin-glow {
+    transition: transform var(--studio-perspective-smoothing, 120ms) ease-out;
+  }
   .outline-defs { position: absolute; pointer-events: none; }
   .interaction { position: absolute; left: 0; top: 0; transform: translate3d(var(--ix), var(--iy), 0) translate(-50%, -50%) scale(var(--pr-interact-scale, 1)); transform-origin: center; will-change: transform; }
   .perspective .options, .perspective .pin, .perspective .clean-pin-glow { transform: perspective(var(--pr-interact-perspective-distance, 600px)) rotateY(var(--pr-interact-tilt-y, 0deg)); transform-origin: center; }

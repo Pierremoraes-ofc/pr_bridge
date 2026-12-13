@@ -231,12 +231,18 @@ function EditorCamera.startFreecam(options)
     SetCamCoord(cam, origin.x, origin.y, origin.z + height)
     SetCamRot(cam, pitch, 0.0, heading, 2)
     SetCamFov(cam, fov)
+    if options.lookAt then
+        local target = options.lookAt
+        PointCamAtCoord(cam, target.x, target.y, target.z)
+    end
+    local transitionMs = tonumber(options.transitionMs)
     SetCamActive(cam, true)
-    RenderScriptCams(true, true, 500, true, true)
+    RenderScriptCams(true, true, transitionMs or 500, true, true)
 
     EditorCamera.freecam = {
         active = true,
         camera = cam,
+        transitionMs = transitionMs,
         rotX = pitch,
         rotZ = heading,
         moveSpeed = tonumber(options.moveSpeed) or 0.6,
@@ -327,14 +333,22 @@ function EditorCamera.getFreecamTargetCoords(state, options)
     return destination, false, nil
 end
 
-function EditorCamera.stopFreecam(state)
+function EditorCamera.stopFreecam(state, immediate)
     state = state or EditorCamera.freecam
     if not state or not state.camera then return false end
 
-    state.active = false
-    SetCamActive(state.camera, false)
-    RenderScriptCams(false, true, 500, true, true)
-    DestroyCam(state.camera, false)
+    local cam = state.camera
+    state.active, state.camera = false, nil
+    if state.transitionMs and state.transitionMs > 0 and not immediate then
+        RenderScriptCams(false, true, state.transitionMs, true, true)
+        SetTimeout(state.transitionMs + 25, function()
+            if DoesCamExist(cam) then DestroyCam(cam, false) end
+        end)
+    else
+        SetCamActive(cam, false)
+        RenderScriptCams(false, not immediate, 500, true, true)
+        DestroyCam(cam, false)
+    end
 
     if state == EditorCamera.freecam then
         EditorCamera.freecam = nil

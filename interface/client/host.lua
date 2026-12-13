@@ -3,8 +3,10 @@
 local ownerResource = nil
 local focusCount = 0
 local textuiDebugEnabled = false
+local studio, studioRequest, studioSequence = nil, nil, 0
 
 local function getUiInterface()
+    if studio then return "svelte" end
     local value = Config and Config.ui_interface or "svelte"
     if type(value) ~= "string" then return "svelte" end
 
@@ -126,6 +128,14 @@ RegisterNUICallback("context:select", function(data, cb)
     end
 end)
 
+RegisterNUICallback("context:hover", function(data, cb)
+    cb(1)
+    local resource = payloadOwner(data)
+    if resource and type(data) == "table" then
+        TriggerEvent("pr_bridge:ui:context:hover", resource, data.id, tonumber(data.index), data.entered == true)
+    end
+end)
+
 for _, action in ipairs({ "selected", "side", "check", "confirm", "close" }) do
     RegisterNUICallback("menu:" .. action, function(data, cb)
         cb(1)
@@ -182,20 +192,78 @@ local function radialItems(resource, menuId)
     return radial.items
 end
 
-local function showRadial(resource, menuId)
-    if radial.disabled then return end
+-- Attack and melee bindings, including mounted/vehicle attack.
+local attackControls = { 24, 69, 70, 92, 114, 140, 141, 142, 257, 263, 264, 331 }
+local guardingRadialInput = false
+
+local function disableRadialAttack()
+    DisablePlayerFiring(PlayerId(), true)
+    for i = 1, #attackControls do DisableControlAction(0, attackControls[i], true) end
+end
+
+local function guardRadialInput()
+    disableRadialAttack()
+    if guardingRadialInput then return end
+    guardingRadialInput = true
+    CreateThread(function()
+        while radial.open do
+            disableRadialAttack()
+            Wait(0)
+        end
+        guardingRadialInput = false
+    end)
+end
+
+local function findRadialIndex(items, itemId)
+    for index, item in ipairs(items) do
+        if item.id == itemId then return index end
+    end
+end
+
+local function showRadial(resource, menuId, selectedId)
+    if radial.disabled or studio then return end
     if menuId and not radial.menus[resource .. ":" .. menuId] then resource = radial.menuOwners[menuId] or resource end
     local items = radialItems(resource, menuId)
     if #items == 0 then return end
+    local opening = not radial.open
     radial.current = { resource = resource, menuId = menuId, items = items }
     radial.open = true
+    if opening then guardRadialInput() end
     LocalPlayer.state:set("pr_bridge_radial_current", menuId, false)
     SetNuiFocus(true, true)
     SetNuiFocusKeepInput(true)
-    SendNUIMessage({ action = "radial:open", data = { title = menuId or "MENU RAPIDO", menuId = menuId, items = items } })
+
+    local parent
+    local depth = #radial.history
+    local previous = radial.history[depth]
+    if previous then
+        local previousItems = radialItems(previous.resource, previous.menuId)
+        if #previousItems > 0 then
+            parent = {
+                resource = previous.resource,
+                menuId = previous.menuId,
+                items = previousItems,
+                selectedIndex = findRadialIndex(previousItems, previous.itemId),
+            }
+        end
+    end
+
+    SendNUIMessage({ action = "radial:open", data = {
+        title = menuId or "MENU RAPIDO",
+        resource = resource,
+        menuId = menuId,
+        items = items,
+        depth = depth,
+        selectedIndex = selectedId and findRadialIndex(items, selectedId),
+        parent = parent,
+    } })
+    return true
 end
 
 local function hideRadial()
+    if not radial.open then return end
+    -- Prevent a close/selection click from reaching GTA in the frame that releases focus.
+    disableRadialAttack()
     radial.open = false
     radial.current = nil
     radial.history = {}
@@ -280,8 +348,10 @@ end
 RegisterNUICallback("radial:close", function(_, cb) cb(1); hideRadial() end)
 RegisterNUICallback("radial:back", function(_, cb)
     cb(1)
-    local previous = table.remove(radial.history)
-    if previous then return showRadial(previous.resource, previous.menuId) end
+    while #radial.history > 0 do
+        local previous = table.remove(radial.history)
+        if showRadial(previous.resource, previous.menuId, previous.itemId) then return end
+    end
     hideRadial()
 end)
 RegisterNUICallback("radial:select", function(data, cb)
@@ -291,8 +361,12 @@ RegisterNUICallback("radial:select", function(data, cb)
     if not item then return end
     local itemResource = item.resource or current.resource
     if item.menu then
-        radial.history[#radial.history + 1] = { resource = current.resource, menuId = current.menuId }
-        showRadial(itemResource, item.menu)
+        radial.history[#radial.history + 1] = {
+            resource = current.resource,
+            menuId = current.menuId,
+            itemId = item.id,
+        }
+        if not showRadial(itemResource, item.menu) then table.remove(radial.history) end
         TriggerEvent("pr_bridge:radial:select", itemResource, current.menuId, item.id, tonumber(data.index))
         return
     end
@@ -332,10 +406,91 @@ end)
 
 local NativeUI = PRCore.load("@pr_bridge/interface/client/ui", _ENV)
 
+local function requestStudio(action, data, revision, onResult)
+    studioSequence = studioSequence + 1
+    local id = studioSequence
+    studioRequest = { id = id, reply = onResult }
+    TriggerServerEvent("pr_bridge:ui:studioRequest", id, action, data, revision)
+    SetTimeout(8000, function()
+        if not studioRequest or studioRequest.id ~= id then return end
+        studioRequest = nil
+        onResult({ ok = false, error = "timeout" })
+    end)
+end
+
+RegisterNetEvent("pr_bridge:ui:studioResponse", function(id, result)
+    if source ~= 65535 or not studioRequest or studioRequest.id ~= id then return end
+    local reply = studioRequest.reply
+    studioRequest = nil
+    reply(type(result) == "table" and result or { ok = false, error = "invalid_response" })
+end)
+
+local function openStudio(owner, parent, active, finish)
+    if studio or studioRequest or type(owner) ~= "string" or focusCount > 1 then return false end
+    requestStudio("open", nil, nil, function(result)
+        if active then
+            local ok, pending = pcall(active)
+            if not ok or pending ~= true then return end
+        end
+        if not result.ok then
+            local message = result.error == "no_permission" and "Acesso negado."
+                or "Não foi possível consultar o acesso. Tente novamente."
+            if finish then pcall(finish, message)
+            else NativeUI.Notify({ title = "Interface global", type = "error", description = message }) end
+            return
+        end
+        if radial.open then hideRadial() end
+        TriggerEvent("pr_bridge:ui:studioHandoff", owner)
+        result.locale = Locale and Locale.getConfiguredName() or GetConvar("pr_bridge:locale", "en")
+        studio = { owner = owner, parent = parent, view = result }
+        setFocus(false)
+        applyUiInterface()
+        -- ui:ready will deliver this after a switch from the alternate renderer.
+        SendNUIMessage({ action = "studio:open", data = result })
+        if finish then pcall(finish, true) end
+    end)
+    return true
+end
+
+AddEventHandler("pr_bridge:ui:studioOpen", function(owner, parent)
+    openStudio(owner, parent)
+end)
+
+exports("OpenForgeBossAdminPanel", function(_, active, finish)
+    local owner = GetInvokingResource()
+    if owner ~= "forge-boss" or active == nil or finish == nil then return false end
+    return openStudio(owner, nil, active, finish)
+end)
+
+RegisterNUICallback("studio:save", function(data, cb)
+    if not studio or studioRequest or type(data) ~= "table" then return cb({ ok = false, error = "busy" }) end
+    requestStudio("save", data.config, data.revision, function(result)
+        if result.ok and studio then
+            studio.view.config, studio.view.revision = result.config, result.revision
+            applyGlobalConfig(result.config)
+        end
+        cb(result)
+    end)
+end)
+
+RegisterNUICallback("studio:close", function(_, cb)
+    if studioRequest then return cb(false) end
+    local previous = studio
+    studio = nil
+    if previous then clearFocus() end
+    SendNUIMessage({ action = "studio:close" })
+    applyUiInterface()
+    if previous and type(previous.parent) == "string" then
+        TriggerEvent("pr_bridge:ui:context:openExternal", previous.owner, previous.parent)
+    end
+    cb(true)
+end)
+
 RegisterNUICallback("ui:ready", function(_, cb)
     cb(1)
     applyUiInterface()
     applyGlobalConfig(Bridge.settings.get("interface"))
+    if studio then SendNUIMessage({ action = "studio:open", data = studio.view }) end
     -- World overlays suppress duplicate packets. Rehydrate them when the NUI
     -- mounts again instead of depending on constant per-frame resends.
     TriggerEvent("pr_bridge:ui:ready")

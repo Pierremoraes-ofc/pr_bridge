@@ -6,6 +6,8 @@
 
   export let data: { text: string; position?: string; icon?: string; iconColor?: string; debug?: boolean }
 
+  export let preview = false
+
   let root: HTMLDivElement
 
   function positionClass(position?: string) {
@@ -59,7 +61,7 @@
   })
 </script>
 
-<div bind:this={root} class={`textui ${positionClass(data.position)}`}>
+<div bind:this={root} class:is-preview={preview} class={`textui ${positionClass(data.position)}`}>
   {#if data.icon}<span class="textui__icon" style:color={data.iconColor || undefined}><BootstrapIcon name={iconName(data.icon)} /></span>{/if}
   {#if parsed.key}<span class="textui__key">{parsed.key}</span>{/if}
   <span class="textui__text">{parsed.message || data.text}</span>
@@ -71,7 +73,7 @@
   .is-left { top: 50%; left: 3%; transform: translateY(-50%); }
   .is-top { top: 8%; left: 50%; transform: translateX(-50%); }
   .is-bottom { bottom: 8%; left: 50%; transform: translateX(-50%); }
-  .textui__icon { display: grid; place-items: center; width: 18px; height: 18px; flex: 0 0 18px; color: var(--fb-orange); font-size: 18px; }
-  .textui__key { background-color: var(--fb-orange); color: var(--fb-text); font-weight: 700; padding: 4px 8px; border-radius: var(--fb-radius-sm); font-size: 12px; box-shadow: 0 0 8px var(--fb-orange-glow); font-family: var(--fb-font-heading); }
+  .textui__icon { display: grid; place-items: center; width: 18px; height: 18px; flex: 0 0 18px; color: var(--pr-textui-icon, var(--fb-orange)); font-size: 18px; }
+  .textui__key { background-color: var(--pr-textui-key-bg, var(--fb-orange)); color: var(--pr-textui-key-text, var(--fb-text)); font-weight: 700; padding: 4px 8px; border-radius: var(--fb-radius-sm); font-size: 12px; box-shadow: 0 0 8px var(--fb-orange-glow); font-family: var(--fb-font-heading); }
   .textui__text { white-space: pre-wrap; color: var(--fb-text); line-height: 1.35; }
 </style>

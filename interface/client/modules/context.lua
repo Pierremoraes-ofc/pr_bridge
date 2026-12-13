@@ -19,6 +19,7 @@ return function(Renderer)
     ---@field args? any
     ---@field menu? string
     ---@field onSelect? fun(args: any)
+    ---@field onHover? fun(entered: boolean, args: any)
 
     ---@class ContextMenu
     ---@field id string
@@ -34,7 +35,7 @@ return function(Renderer)
 
     local registered = {}
     local stack = {}
-    local openId = nil
+    local openId, hovered = nil, nil
 
     -- Cross-resource exports/events transport callbacks as FiveM funcref
     -- tables with __call. They must behave like consumer-local Lua functions.
@@ -43,6 +44,12 @@ return function(Renderer)
         if type(callback) ~= "table" then return false end
         local mt = getmetatable(callback)
         return type(mt) == "table" and type(rawget(mt, "__call")) == "function"
+    end
+
+    local function clearHover()
+        local callback = hovered
+        hovered = nil
+        if callback then pcall(callback.onHover, false, callback.args) end
     end
 
     local SERIALIZE_KEYS = {
@@ -136,6 +143,7 @@ return function(Renderer)
         item.key = key
         item.title = normalizeTitle(option, key)
         item.hasSubmenu = type(option.menu) == "string"
+        item.hoverPreview = isCallable(option.onHover)
 
         if item.arrow == nil and (item.hasSubmenu or option.event or option.serverEvent) then
             item.arrow = true
@@ -143,6 +151,7 @@ return function(Renderer)
 
         return item, {
             onSelect = option.onSelect,
+            onHover = option.onHover,
             event = option.event,
             serverEvent = option.serverEvent,
             command = option.command,
@@ -248,6 +257,7 @@ return function(Renderer)
             Renderer.setFocus(false)
         end
 
+        clearHover()
         openId = id
 
         Renderer.send("context:open", {
@@ -297,6 +307,7 @@ return function(Renderer)
         local current = openId and registered[openId] or nil
         local shouldRunExit = onExit ~= false
 
+        clearHover()
         openId = nil
         stack = {}
 
@@ -318,6 +329,20 @@ return function(Renderer)
     end
 
     Context.getOpenContextMenu = Context.GetOpenContextMenu
+
+    function Context.HandleHover(id, index, entered)
+        local ctx = id == openId and registered[id]
+        local callback = ctx and ctx.callbacks[index]
+        if not callback or callback.disabled or callback.readOnly or not isCallable(callback.onHover) then return end
+        if not entered then
+            if hovered == callback then clearHover() end
+            return
+        end
+        if hovered == callback then return end
+        clearHover()
+        hovered = callback
+        pcall(callback.onHover, true, callback.args)
+    end
 
     ---@param id string
     ---@param index number

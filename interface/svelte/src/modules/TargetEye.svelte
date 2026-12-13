@@ -1,10 +1,11 @@
 <script lang="ts">
   import { fetchNui } from '../nui/bridge'
-  import BootstrapIcon from '../components/BootstrapIcon.svelte'
+  import TargetIcon from '../components/TargetIcon.svelte'
 
   export let data: any
   export let eyeIcon = 'fa-solid fa-eye'
   export let visual: any = {}
+  export let preview = false
 
   $: visible = data?.visible === true
   $: groups = Array.isArray(data?.groups) ? data.groups : []
@@ -16,14 +17,15 @@
   ]
   $: hasTarget = options.length > 0
 
-  function markerIconName(marker: any) {
+  function markerIconName(marker: any, visual: any) {
     const configured = marker?.targeted && visual.markerChangeOnTarget !== false
       ? (visual.markerTargetIcon || 'bi bi-record-circle')
       : (visual.markerIcon || 'bi bi-circle')
-    return String(configured).split(' ').find((part) => part.startsWith('bi-'))?.slice(3) || 'circle'
+    return configured
   }
 
   function select(option: any) {
+    if (preview) return
     void fetchNui('target:select', {
       groupIndex: option.groupIndex,
       optionIndex: option.optionIndex,
@@ -33,24 +35,24 @@
 </script>
 
 {#if visible}
-  <div class="target-layer">
+  <div class="target-layer" class:preview>
     {#each markers as marker (marker.id)}
       <span
         class={`world-target-marker ${marker.targeted ? 'selected' : ''}`}
-        style={`--marker-x:${Number(marker.x) * 100}vw;--marker-y:${Number(marker.y) * 100}vh`}
+        style={`--marker-x:${Number(marker.x) * 100}${preview ? 'cqw' : 'vw'};--marker-y:${Number(marker.y) * 100}${preview ? 'cqh' : 'vh'}`}
         aria-hidden="true"
       >
         <span class="world-target-marker__global">
           <span class="world-target-marker__specific">
             <span class={`world-target-marker__effect effect-${marker.targeted ? (visual.markerEffect || 'none') : 'none'}`}>
-              <BootstrapIcon name={markerIconName(marker)} />
+              <TargetIcon value={markerIconName(marker, visual)} />
             </span>
           </span>
         </span>
       </span>
     {/each}
     <div class:targeted={hasTarget} class="target-eye" aria-hidden="true">
-      <i class={`target-eye-icon ${eyeIcon}`}></i>
+      <span class="target-eye-icon"><TargetIcon value={eyeIcon} /></span>
     </div>
 
     {#if hasTarget}
@@ -77,6 +79,7 @@
     z-index: var(--pr-target-z, 40);
   }
 
+  .target-layer.preview { position: absolute; }
   .target-eye {
     position: absolute;
     top: var(--pr-target-y, 50%);
@@ -137,8 +140,8 @@
   .effect-pulse-glow { animation: marker-glow var(--pr-target-marker-effect-speed, 1.2s) ease-in-out infinite; }
   .effect-spin { animation: marker-spin var(--pr-target-marker-effect-speed, 1.2s) linear infinite; }
   .effect-breathe { animation: marker-breathe var(--pr-target-marker-effect-speed, 1.2s) ease-in-out infinite; }
-  @keyframes marker-pulse { 50% { opacity: .45; } }
-  @keyframes marker-glow { 50% { filter: drop-shadow(0 0 10px currentColor); } }
+  @keyframes marker-pulse { 50% { opacity: .45; transform: scale(var(--pr-target-marker-effect-strength, 1.25)); } }
+  @keyframes marker-glow { 50% { filter: drop-shadow(0 0 calc(8px * var(--pr-target-marker-effect-strength, 1.25)) currentColor); } }
   @keyframes marker-spin { to { transform: rotate(360deg); } }
   @keyframes marker-breathe { 50% { transform: scale(var(--pr-target-marker-effect-strength, 1.25)); } }
 

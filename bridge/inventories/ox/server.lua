@@ -293,7 +293,7 @@ function inventory.CreateTemporaryStash(properties)
 end
 
 function inventory.CustomDrop(prefix, items, coords, slots, maxWeight, instance, model)
-    ox_inventory:CustomDrop(prefix, items, coords, slots, maxWeight, instance, model)
+    return ox_inventory:CustomDrop(prefix, items, coords, slots, maxWeight, instance, model)
 end
 
 function inventory.CreateDropFromPlayer(playerId)

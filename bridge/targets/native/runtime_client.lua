@@ -15,7 +15,7 @@ local nuiFocused = false
 local lastSignature
 local renderNearby = {}
 local renderHasOptions = false
-local markerEntities = {}
+local markerEntities, markerOptions = {}, {}
 local markerZones = {}
 local sessionGeneration = 0
 local lastMarkerCount, lastMarkerAt = 0, 0
@@ -457,8 +457,14 @@ local function markerOptionAllowed(option, entity, distance, coords)
     return true
 end
 
+local function optionMarkerPoint(entity, option)
+    local offset = option and option.offsetAbsolute
+    if offset then return GetOffsetFromEntityInWorldCoords(entity, offset.x, offset.y, offset.z) end
+    return markerWorldPoint(entity)
+end
+
 local function refreshMarkerEntities(playerCoords, markerDistance, targetConfig)
-    markerEntities = {}
+    markerEntities, markerOptions = {}, {}
     local candidates, seen, pickupEntities = {}, {}, {}
     for _, record in pairs(Pickups.list()) do
         if not record.pending and record.entity and record.entity > 0 then
@@ -471,7 +477,6 @@ local function refreshMarkerEntities(playerCoords, markerDistance, targetConfig)
         seen[entity] = true
         local coords = GetEntityCoords(entity)
         local distance = #(playerCoords - coords)
-        if distance > markerDistance then return end
         local kind, model = entityTypeOf(entity), GetEntityModel(entity)
         local record = pickupEntities[entity]
         local netId = NetworkGetEntityIsNetworked(entity) and NetworkGetNetworkIdFromEntity(entity)
@@ -489,8 +494,9 @@ local function refreshMarkerEntities(playerCoords, markerDistance, targetConfig)
         end
         for _, options in ipairs(lists) do
             for _, option in ipairs(options) do
-                if markerOptionAllowed(option, entity, distance, coords) then
-                    candidates[#candidates + 1] = { entity = entity, distance = distance }
+                if distance <= (tonumber(option.markerDistance) or markerDistance)
+                    and markerOptionAllowed(option, entity, distance, coords) then
+                    candidates[#candidates + 1] = { entity = entity, distance = distance, option = option }
                     return
                 end
             end
@@ -517,7 +523,11 @@ local function refreshMarkerEntities(playerCoords, markerDistance, targetConfig)
         return a.distance == b.distance and a.entity < b.entity or a.distance < b.distance
     end)
     local scanLimit = math.min(#candidates, math.max(32, drawSpriteLimit * 3))
-    for i = 1, scanLimit do markerEntities[i] = candidates[i].entity end
+    for i = 1, scanLimit do
+        local candidate = candidates[i]
+        markerEntities[i] = candidate.entity
+        markerOptions[candidate.entity] = candidate.option
+    end
 end
 
 local function refreshMarkerZones(playerCoords, markerDistance, targetConfig)
@@ -564,10 +574,11 @@ local function sendScreenMarkers(playerCoords, markerDistance)
         local entity = markerEntities[i]
         if DoesEntityExist(entity) then
             local coords = GetEntityCoords(entity)
-            if #(playerCoords - coords) <= markerDistance then
-                local point = markerWorldPoint(entity)
+            local option = markerOptions[entity]
+            if #(playerCoords - coords) <= (option and tonumber(option.markerDistance) or markerDistance) then
+                local point = optionMarkerPoint(entity, option)
                 local visible, screenX, screenY = GetScreenCoordFromWorldCoord(point.x, point.y, point.z)
-                if visible and targetVisible(entity) then
+                if visible and targetVisible(entity, nil, false, option) then
                     markers[#markers + 1] = {
                         id = ("entity:%s"):format(entity), x = screenX, y = screenY,
                         targeted = entity == current.entity and renderHasOptions,
@@ -778,7 +789,7 @@ local function startTargeting()
                 local best=0.045
                 for _,candidate in ipairs(markerEntities)do
                     if DoesEntityExist(candidate) and hasWallException(candidate)then
-                        local point=markerWorldPoint(candidate)
+                        local point=optionMarkerPoint(candidate, markerOptions[candidate])
                         local onScreen,x,y=GetScreenCoordFromWorldCoord(point.x,point.y,point.z)
                         local delta=onScreen and math.sqrt((x-0.5)^2+(y-0.5)^2) or 1
                         if delta<best and hasWallException(candidate,nil,point) then

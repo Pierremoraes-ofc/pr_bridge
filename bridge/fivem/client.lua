@@ -30,6 +30,9 @@ local gizmo = PRCore.load("@pr_bridge/bridge/fivem/gizmo/client", setmetatable({
     PRStreaming = streaming,
     PREditorCamera = editorCamera,
     PRAddKeybind = addKeybind,
+    PRGizmoSendNui = function(action, data)
+        TriggerEvent("pr_bridge:ui:send", action, data)
+    end,
 }, {
     __index = _ENV,
 })) or {}
@@ -37,6 +40,7 @@ local devlaser = PRCore.load("@pr_bridge/bridge/fivem/devlaser/client", setmetat
     PRInstructionalButtons = instructionalButtons,
     PRDrawText = drawtext,
     PRGizmo = gizmo,
+    PRRaycast = raycast,
 }, {
     __index = _ENV,
 })) or {}
