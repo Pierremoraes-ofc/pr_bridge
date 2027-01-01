@@ -2,7 +2,7 @@ local normalizer = {}
 
 function normalizer.target(target, activeTarget)
     if type(target) ~= "table" then return target end
-    local resources={ox="ox_target",qb="qb-target",core_focus="core_focus",default="standalone"}
+    local resources={ox="ox_target",fsx="fsx_target",qb="qb-target",core_focus="core_focus",default="standalone"}
     target.GetResourceName=target.GetResourceName or function() return resources[activeTarget] or activeTarget end
     target.FixOptions=target.FixOptions or function(options) return options end
     local aliases={GetResourceName="getResourceName",DisableTargeting="disableTargeting",AddGlobalObject="addGlobalObject",RemoveGlobalObject="removeGlobalObject",AddGlobalPickup="addGlobalPickup",RemoveGlobalPickup="removeGlobalPickup",AddGlobalPed="addGlobalPed",RemoveGlobalPed="removeGlobalPed",AddGlobalPlayer="addGlobalPlayer",RemoveGlobalPlayer="removeGlobalPlayer",AddGlobalVehicle="addGlobalVehicle",RemoveGlobalVehicle="removeGlobalVehicle",AddModel="addModel",RemoveModel="removeModel",AddPickupType="addPickupType",RemovePickupType="removePickupType",AddPickup="addPickup",RemovePickup="removePickup",InspectModels="inspectModels",AddEntity="addEntity",RemoveEntity="removeEntity",AddLocalEntity="addLocalEntity",RemoveLocalEntity="removeLocalEntity",RemoveZone="removeZone"}
