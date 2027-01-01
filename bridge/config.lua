@@ -5,6 +5,7 @@ ConfigBridge = {
 		{ resource = "core", folder = "tmc" },
 		{ resource = "ND_Core", folder = "nd" },
 		{ resource = "ox_core", folder = "ox" },
+		{ resource = "fsx_core", folder = "fsx" },
 		{ resource = "es_extended", folder = "esx" },
 		{ resource = "qbx_core", folder = "qbx" },
 		{ resource = "qbx-core", folder = "qbx" },
@@ -13,6 +14,8 @@ ConfigBridge = {
 
 	inventories = {
 		{ resource = "ox_inventory", folder = "ox" },
+		{ resource = "fsx_inventory", folder = "fsx" },
+		{ resource = "fsx_core", folder = "fsx" },
 		{ resource = "tgiann-inventory", folder = "tgiann" },
 		{ resource = "core_inventory", folder = "core" },
 		{ resource = "ps-inventory", folder = "ps" },
@@ -28,6 +31,7 @@ ConfigBridge = {
 	notifications = {
 
 		{ resource = "ox_lib", folder = "ox_lib" },
+		{ resource = "fsx_lib", folder = "fsx_lib" },
 		{ resource = "okokNotify", folder = "okok" },
 		{ resource = "mythic_notify", folder = "mythic" },
 		{ resource = "pNotify", folder = "pnotify" },
@@ -39,10 +43,12 @@ ConfigBridge = {
 
 	menus = {
 		{ resource = "ox_lib", folder = "ox_lib" },
+		{ resource = "fsx_lib", folder = "fsx_lib" },
 	},
 
 	targets = {
 		{ resource = "ox_target", folder = "ox" },
+		{ resource = "fsx_target", folder = "fsx" },
 		{ resource = "core_focus", folder = "core_focus" },
 		{ resource = "qb-target", folder = "qb" },
 		{ resource = "pr_bridge", folder = "native" },
@@ -50,6 +56,7 @@ ConfigBridge = {
 
 	textui = {
 		{ resource = "ox_lib", folder = "ox_lib" },
+		{ resource = "fsx_lib", folder = "fsx_lib" },
 		{ resource = "jg-textui", folder = "jg" },
 		{ resource = "okokTextUI", folder = "okok" },
 		{ resource = "cd_drawtextui", folder = "cd" },
@@ -64,6 +71,7 @@ ConfigBridge = {
 		{ resource = "tgiann-bank", folder = "tgiann" },
 		{ resource = "kartik-banking", folder = "kartik" },
 		{ resource = "fd_banking", folder = "fd" },
+		{ resource = "fsx_core", folder = "fsx" },
 	},
 	phones = {
 		{ resource = "qs-smartphone-pro", folder = "qs_smartphone" },
@@ -75,6 +83,7 @@ ConfigBridge = {
 	progressbar = {
 		{ resource = "pr_bridge", folder = "native" }, -- Native Svelte progress; ox_lib-compatible API
 		{ resource = "ox_lib", folder = "qbx" }, -- Using qbx folder as it implements ox_lib progress
+		{ resource = "fsx_lib", folder = "fsx_lib" },
 		{ resource = "qb-core", folder = "qb" },
 		{ resource = "es_extended", folder = "esx" },
 	},
@@ -84,6 +93,7 @@ ConfigBridge = {
 		{ resource = "glitch-minigame", folder = "glitch" },
 		{ resource = "mhacking", folder = "mhacking" },
 		{ resource = "ox_lib", folder = "ox_lib" },
+		{ resource = "fsx_lib", folder = "fsx_lib" },
 	},
 
 	weather = {
@@ -97,6 +107,7 @@ ConfigBridge = {
 		{ resource = "oxmysql", folder = "oxmysql" },
 		{ resource = "ghmattimysql", folder = "ghmattimysql" },
 		{ resource = "mysql-async", folder = "mysql_async" },
+		{ resource = "fsx_core", folder = "fsx" },
 	},
 
 	fuel = {
@@ -112,6 +123,7 @@ ConfigBridge = {
 		{ resource = "qb-vehiclekeys", folder = "qb-vehiclekeys" },
 		{ resource = "qbx_vehiclekeys", folder = "qbx_vehiclekeys" },
 		{ resource = "wasabi_carlock", folder = "wasabi_carlock" },
+		{ resource = "fsx_core", folder = "fsx" },
 	},
 }
 
@@ -147,6 +159,16 @@ Config = {
 	Fivem = {
 		VehiclePropertiesStateBag = false,
 		VehiclePropertiesBroadcastFallback = false,
+	},
+	FSX = {
+		MinorDigits = 0, -- Must match economy.minor_digits in fsx.toml (0-4)
+		DefaultAccounts = {
+			cash = "cash",
+			bank = "bank",
+		},
+		StashPrefix = "pr_",
+		StrictCallerPolicy = false, -- When true, only resources listed in AllowedResources may invoke privileged FSX mutations through pr_bridge
+		AllowedResources = {},
 	},
 	OxCirclePosition = "bottom",
 }
